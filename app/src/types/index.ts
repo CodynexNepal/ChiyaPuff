@@ -19,6 +19,8 @@ export interface UserProfile {
   followingCount?: number;
   storiesCount?: number;
   isFollowing?: boolean;
+  isOnline?: boolean;
+  lastSeenAt?: string | null;
 }
 
 export interface AuthUser {

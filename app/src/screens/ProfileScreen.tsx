@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Avatar, Button, Card, Tag } from '../components/UI';
 import { CustomModal } from '../components/CustomModal';
 import { NotificationPrefsModal } from '../components/NotificationPrefsModal';
+import { PresenceBadge } from '../components/PresenceBadge';
 import { ProfileSkeleton } from '../components/Skeleton';
 import { api, uploadMultipart } from '../services/api';
 import { useAuthStore } from '../store/authStore';
@@ -236,6 +237,16 @@ export function ProfileScreen({
             />
           ) : null}
         </View>
+        {!isOwn ? (
+          <View style={{ marginTop: 6 }}>
+            <PresenceBadge
+              isOnline={profile.isOnline}
+              labelOnline="Active now"
+              labelOffline="Inactive"
+              size="md"
+            />
+          </View>
+        ) : null}
         <Text style={styles.meta}>
           {profile.profession || 'Member'}
           {profile.city ? ` · ${profile.city}` : ''}
@@ -527,6 +538,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   nameRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
+  presencePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
+  },
+  presencePillActive: { backgroundColor: COLORS.successSoft },
+  presencePillInactive: {
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  presenceDot: { width: 7, height: 7, borderRadius: 4 },
+  presenceText: { fontFamily: FONTS.sansSemiBold, fontSize: 11.5 },
   name: { ...TYPOGRAPHY.h1, color: COLORS.dark },
   meta: { ...TYPOGRAPHY.body, color: COLORS.textSecondary, marginTop: 4, textAlign: 'center' },
   statsBar: {

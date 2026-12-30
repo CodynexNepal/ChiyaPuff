@@ -15,6 +15,7 @@ import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
 import { PermissionModal } from '../components/PermissionModal';
 import { PaginationBar } from '../components/PaginationBar';
+import { PresenceBadge } from '../components/PresenceBadge';
 import { EmptyState } from '../components/UI';
 import { CardListSkeleton } from '../components/Skeleton';
 import { api, resolveMediaUrl } from '../services/api';
@@ -307,9 +308,12 @@ export function DiscoverScreen({
                 </View>
 
                 <View style={{ flex: 1, marginLeft: 13 }}>
-                  <Text style={styles.name} numberOfLines={1}>
-                    {item.fullName}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                    <Text style={styles.name} numberOfLines={1}>
+                      {item.fullName}
+                    </Text>
+                    <PresenceBadge isOnline={item.isOnline} />
+                  </View>
                   <Text style={styles.meta} numberOfLines={1}>
                     {item.profession || 'Builder & Member'}
                   </Text>
@@ -564,6 +568,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   name: { ...TYPOGRAPHY.h3, color: COLORS.dark, flexShrink: 1 },
+  presenceBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADIUS.pill,
+  },
+  presenceBadgeActive: { backgroundColor: COLORS.successSoft },
+  presenceBadgeInactive: {
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  presenceDot: { width: 6, height: 6, borderRadius: 3 },
+  presenceBadgeText: { fontFamily: FONTS.sansBold, fontSize: 10 },
   meta: {
     fontFamily: FONTS.sansMedium,
     fontSize: 13,

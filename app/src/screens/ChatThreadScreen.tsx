@@ -644,9 +644,10 @@ const styles = StyleSheet.create({
   presencePill: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 7,
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    height: 26,
     borderRadius: RADIUS.pill,
   },
   presenceActive: {
@@ -687,6 +688,9 @@ const styles = StyleSheet.create({
   presenceText: {
     fontFamily: FONTS.sansSemiBold,
     fontSize: 12,
+    lineHeight: 14,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   list: { paddingHorizontal: SPACING.md, paddingVertical: 12, paddingBottom: 20 },
   msgRow: { marginBottom: 12, position: 'relative' },

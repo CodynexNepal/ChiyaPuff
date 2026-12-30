@@ -12,6 +12,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar, EmptyState } from '../components/UI';
+import { PresenceBadge } from '../components/PresenceBadge';
 import { ChatListSkeleton } from '../components/Skeleton';
 import { useAuthStore } from '../store/authStore';
 import { ConversationSummary, useMessagingStore } from '../store/messagingStore';
@@ -173,9 +174,12 @@ export function ChatsListScreen({
 
               <View style={styles.chatBody}>
                 <View style={styles.rowTop}>
-                  <Text style={styles.peerName} numberOfLines={1}>
-                    {displayName}
-                  </Text>
+                  <View style={styles.nameBadgeRow}>
+                    <Text style={styles.peerName} numberOfLines={1}>
+                      {displayName}
+                    </Text>
+                    {item.type === 'DIRECT' ? <PresenceBadge isOnline={isOnline} /> : null}
+                  </View>
                   <Text style={styles.timeText}>
                     {formatTime(item.lastMessage?.createdAt || item.lastMessageAt)}
                   </Text>
@@ -329,7 +333,26 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 4,
   },
-  peerName: { ...TYPOGRAPHY.h3, color: COLORS.dark, flex: 1, marginRight: 8 },
+  peerName: { ...TYPOGRAPHY.h3, color: COLORS.dark, flexShrink: 1 },
+  nameBadgeRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginRight: 8,
+  },
+  statusTag: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADIUS.pill,
+  },
+  statusTagActive: { backgroundColor: COLORS.successSoft },
+  statusTagInactive: {
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  statusTagText: { fontFamily: FONTS.sansBold, fontSize: 10 },
   timeText: { fontFamily: FONTS.sansRegular, fontSize: 12, color: COLORS.textSecondary },
   rowBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   previewWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', marginRight: 8 },
@@ -344,5 +367,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  unreadText: { fontFamily: FONTS.sansBold, fontSize: 11, color: COLORS.surface },
+  unreadText: {
+    fontFamily: FONTS.sansBold,
+    fontSize: 11,
+    lineHeight: 13,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+    color: COLORS.surface,
+  },
 });

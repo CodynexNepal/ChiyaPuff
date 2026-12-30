@@ -56,9 +56,25 @@ export class ProfilesService {
           )
         : false;
 
+    const presence = await (
+      this.prisma as unknown as {
+        userPresence: {
+          findUnique: (args: Record<string, unknown>) => Promise<{
+            status: string;
+            lastSeenAt: Date;
+          } | null>;
+        };
+      }
+    ).userPresence.findUnique({
+      where: { userId: targetUserId },
+      select: { status: true, lastSeenAt: true },
+    });
+
     return {
       id: user.id,
       isVerifiedProfile: user.isVerifiedProfile,
+      isOnline: presence?.status === 'ONLINE',
+      lastSeenAt: presence?.lastSeenAt?.toISOString() ?? null,
       fullName: user.profile?.fullName ?? 'Chiya Guff Member',
       avatarUrl: user.profile?.avatarUrl ?? null,
       city: user.showLocationInDiscover ? user.profile?.city ?? null : null,

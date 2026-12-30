@@ -657,10 +657,20 @@ const styles = StyleSheet.create({
   typePill: {
     backgroundColor: COLORS.successSoft,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    height: 24,
     borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
-  typeText: { fontFamily: FONTS.sansBold, fontSize: 11, color: COLORS.success },
+  typeText: {
+    fontFamily: FONTS.sansBold,
+    fontSize: 11,
+    lineHeight: 13,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+    color: COLORS.success,
+  },
   coverWrap: {
     width: '100%',
     aspectRatio: 1,

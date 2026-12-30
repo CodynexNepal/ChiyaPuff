@@ -133,6 +133,23 @@ export class DiscoverService {
         : [];
     const followingSet = new Set(followingRows.map((r) => r.followingId));
 
+    const presenceRows =
+      users.length > 0
+        ? await (
+            this.prisma as unknown as {
+              userPresence: {
+                findMany: (args: Record<string, unknown>) => Promise<
+                  Array<{ userId: string; status: string; lastSeenAt: Date }>
+                >;
+              };
+            }
+          ).userPresence.findMany({
+            where: { userId: { in: users.map((u) => u.id) } },
+            select: { userId: true, status: true, lastSeenAt: true },
+          })
+        : [];
+    const presenceMap = new Map(presenceRows.map((p) => [p.userId, p]));
+
     const mapped = users.map((u) => {
       let distanceKm: number | null = null;
       if (
@@ -151,10 +168,13 @@ export class DiscoverService {
         );
       }
 
+      const pres = presenceMap.get(u.id);
       return {
         id: u.id,
         isVerifiedProfile: u.isVerifiedProfile,
         isFollowing: followingSet.has(u.id),
+        isOnline: pres?.status === 'ONLINE',
+        lastSeenAt: pres?.lastSeenAt?.toISOString() ?? null,
         fullName: u.profile?.fullName ?? 'Member',
         avatarUrl: u.profile?.avatarUrl ?? null,
         city: u.showLocationInDiscover ? u.profile?.city ?? null : null,
