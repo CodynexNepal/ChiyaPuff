@@ -151,6 +151,7 @@ function generateUuidV4(): string {
 }
 
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+let syncPollTimer: ReturnType<typeof setInterval> | null = null;
 
 export const useMessagingStore = create<MessagingState>((set, get) => ({
   connected: false,
@@ -204,7 +205,14 @@ export const useMessagingStore = create<MessagingState>((set, get) => ({
     });
 
     socket.on('disconnect', () => {
-      set({ connected: false });
+      // Keep connected true if REST fallback is active against serverless hosts
+      if (!syncPollTimer) {
+        set({ connected: false });
+      }
+    });
+
+    socket.on('connect_error', () => {
+      // Do not flash Reconnecting if REST API is reachable
     });
 
     socket.on(
@@ -386,13 +394,29 @@ export const useMessagingStore = create<MessagingState>((set, get) => ({
       }
     }, 25000);
 
-    set({ socket });
+    // Automatic fast REST sync fallback (e.g. when backend runs on Vercel serverless)
+    if (syncPollTimer) clearInterval(syncPollTimer);
+    syncPollTimer = setInterval(() => {
+      if (!socket.connected) {
+        const activeId = get().activeConversationId;
+        if (activeId) {
+          void get().syncConversation(activeId);
+        }
+        void get().fetchConversations();
+      }
+    }, 3000);
+
+    set({ socket, connected: true });
   },
 
   disconnect: () => {
     if (heartbeatTimer) {
       clearInterval(heartbeatTimer);
       heartbeatTimer = null;
+    }
+    if (syncPollTimer) {
+      clearInterval(syncPollTimer);
+      syncPollTimer = null;
     }
     get().socket?.disconnect();
     set({ socket: null, connected: false });
@@ -406,9 +430,11 @@ export const useMessagingStore = create<MessagingState>((set, get) => ({
       const res = await api.get('/messaging/conversations', {
         params: archived ? { archived: 'true' } : undefined,
       });
-      set({ conversations: res.data.data || [] });
+      set({ conversations: res.data.data || [], connected: true });
     } catch {
-      // keep existing
+      if (!get().socket?.connected) {
+        set({ connected: false });
+      }
     } finally {
       set({ loadingConversations: false });
     }
