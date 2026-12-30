@@ -24,26 +24,29 @@ import {
 } from './dto/auth.dto';
 
 function setAuthCookies(res: Response, tokens: { accessToken: string; refreshToken: string }) {
-  const isProd = process.env.NODE_ENV === 'production';
+  const isProd = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+  const sameSite: 'none' | 'lax' = isProd ? 'none' : 'lax';
   res.cookie('cg_access_token', tokens.accessToken, {
     httpOnly: true,
     secure: isProd,
-    sameSite: 'lax',
+    sameSite,
     maxAge: 15 * 60 * 1000,
     path: '/',
   });
   res.cookie('cg_refresh_token', tokens.refreshToken, {
     httpOnly: true,
     secure: isProd,
-    sameSite: 'lax',
+    sameSite,
     maxAge: 7 * 24 * 60 * 60 * 1000,
     path: '/api/v1/auth',
   });
 }
 
 function clearAuthCookies(res: Response) {
-  res.clearCookie('cg_access_token', { path: '/' });
-  res.clearCookie('cg_refresh_token', { path: '/api/v1/auth' });
+  const isProd = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+  const sameSite: 'none' | 'lax' = isProd ? 'none' : 'lax';
+  res.clearCookie('cg_access_token', { path: '/', secure: isProd, sameSite });
+  res.clearCookie('cg_refresh_token', { path: '/api/v1/auth', secure: isProd, sameSite });
 }
 
 @ApiTags('Auth')

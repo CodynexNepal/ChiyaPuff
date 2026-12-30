@@ -13,8 +13,31 @@ export function configureNestApp(app: INestApplication, config: AppConfig): void
   app.use(helmet());
   app.use(cookieParser());
   app.enableCors({
-    origin: config.corsOrigins,
+    origin: (origin, callback) => {
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      const allowed =
+        config.corsOrigins.includes(origin) ||
+        /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin) ||
+        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+      callback(null, allowed);
+    },
     credentials: true,
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Accept-Compression',
+      'X-Content-Compression',
+    ],
+    exposedHeaders: [
+      'X-Content-Compression',
+      'X-RateLimit-Limit',
+      'X-RateLimit-Remaining',
+      'X-RateLimit-Reset',
+    ],
   });
 
   app.setGlobalPrefix(config.apiPrefix.replace(/^\//, ''));
