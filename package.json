@@ -1,0 +1,17 @@
+{
+  "name": "chiya-guff-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Chiya Guff — One cup. Two strangers. Endless possibilities.",
+  "scripts": {
+    "backend:dev": "npm --prefix backend run start:dev",
+    "backend:build": "npm --prefix backend run build",
+    "backend:test": "npm --prefix backend test",
+    "backend:migrate": "npm --prefix backend run prisma:migrate -- --name init",
+    "backend:seed": "npm --prefix backend run prisma:seed",
+    "dashboard:dev": "npm --prefix dashboard run dev",
+    "dashboard:build": "npm --prefix dashboard run build",
+    "app:start": "npm --prefix app run start",
+    "app:typecheck": "npm --prefix app run typecheck"
+  }
+}

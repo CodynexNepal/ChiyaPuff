@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "102233722771",
+    "project_id": "hostelghar-caaf3",
+    "storage_bucket": "hostelghar-caaf3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:102233722771:android:1d326f0d1d4abbf2b42266",
+        "android_client_info": {
+          "package_name": "com.chiyapuff.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDNQIb9z_7w4Zp9L20HJQFaAQQnsyBxI_Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:102233722771:android:f54e618bc14e366eb42266",
+        "android_client_info": {
+          "package_name": "com.hostelghar.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDNQIb9z_7w4Zp9L20HJQFaAQQnsyBxI_Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

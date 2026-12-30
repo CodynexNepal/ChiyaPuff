@@ -1,0 +1,66 @@
+{
+  "expo": {
+    "name": "Chiya Puff",
+    "slug": "chiya-puff",
+    "version": "1.0.0",
+    "icon": "./assets/icon.png",
+    "orientation": "portrait",
+    "scheme": "chiyapuff",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F7F3EE"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.chiyapuff.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Chiya Puff uses your approximate city/area to suggest nearby professionals for coffee & tea meetups.",
+        "NSCameraUsageDescription": "Chiya Puff uses your camera to take profile and Puff Story photos.",
+        "NSPhotoLibraryUsageDescription": "Chiya Puff accesses your photo library to upload profile and Puff Story photos.",
+        "NSCalendarsUsageDescription": "Chiya Puff adds confirmed Chiya meetups to your calendar."
+      }
+    },
+    "android": {
+      "package": "com.chiyapuff.app",
+      "googleServicesFile": "./google-services.json",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#F7F3EE"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "CAMERA",
+        "READ_MEDIA_IMAGES",
+        "READ_CALENDAR",
+        "WRITE_CALENDAR"
+      ]
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Chiya Puff to discover professionals near your city."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Chiya Puff to access your photos for your profile and Puff Stories."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#3D2B1F"
+        }
+      ],
+      "expo-asset",
+      "expo-font",
+      "expo-audio"
+    ]
+  }
+}

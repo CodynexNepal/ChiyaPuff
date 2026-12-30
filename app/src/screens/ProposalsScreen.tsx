@@ -1,0 +1,939 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  FlatList,
+  Linking,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import * as Location from 'expo-location';
+import { Ionicons } from '@expo/vector-icons';
+import { Avatar, Button, Card, EmptyState, Input } from '../components/UI';
+import { CustomModal } from '../components/CustomModal';
+import { CardListSkeleton } from '../components/Skeleton';
+import { api } from '../services/api';
+import { useAuthStore } from '../store/authStore';
+import { useRealtimeStore } from '../store/realtimeStore';
+import { COLORS, FONTS, RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { ProposalItem } from '../types';
+
+const STATUS_STYLE: Record<string, { bg: string; text: string }> = {
+  PENDING: { bg: COLORS.accentSoft, text: COLORS.accent },
+  COUNTER_PROPOSED: { bg: COLORS.accentSoft, text: COLORS.accent },
+  ACCEPTED: { bg: COLORS.successSoft, text: COLORS.success },
+  CONFIRMED: { bg: COLORS.successSoft, text: COLORS.success },
+  COMPLETED: { bg: COLORS.primarySoft, text: COLORS.primary },
+  REJECTED: { bg: COLORS.errorSoft, text: COLORS.error },
+  CANCELLED: { bg: COLORS.surfaceMuted, text: COLORS.textSecondary },
+  EXPIRED: { bg: COLORS.surfaceMuted, text: COLORS.textSecondary },
+};
+
+export function ProposalsScreen() {
+  const user = useAuthStore((s) => s.user);
+  const [role, setRole] = useState<'received' | 'sent'>('received');
+  const [proposals, setProposals] = useState<ProposalItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [pendingAction, setPendingAction] = useState<{
+    id: string;
+    action: 'accept' | 'reject' | 'confirm' | 'cancel';
+  } | null>(null);
+  const [errorModal, setErrorModal] = useState<string | null>(null);
+  const proposalsVersion = useRealtimeStore((s) => s.versions.proposals);
+
+  const loadProposals = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else if (proposals.length === 0) setLoading(true);
+    try {
+      const res = await api.get('/proposals', { params: { role, limit: 30 } });
+      setProposals(res.data.data);
+    } catch {
+      setProposals([]);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [role, proposals.length]);
+
+  useEffect(() => {
+    void loadProposals();
+  }, [loadProposals, proposalsVersion]);
+
+  const handleAction = async (id: string, action: 'accept' | 'reject' | 'confirm' | 'cancel') => {
+    setPendingAction({ id, action });
+    try {
+      await api.post(`/proposals/${id}/${action}`, {});
+      await loadProposals();
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error
+          ?.message || 'Action failed';
+      setErrorModal(msg);
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <Text style={styles.kicker}>INVITATIONS</Text>
+        <Text style={styles.pageTitle}>Chiya Proposals</Text>
+
+        <View style={styles.segmented}>
+          {(['received', 'sent'] as const).map((tab) => {
+            const active = role === tab;
+            return (
+              <TouchableOpacity
+                key={tab}
+                onPress={() => setRole(tab)}
+                style={[styles.segBtn, active && styles.segBtnActive]}
+              >
+                <Text style={[styles.segText, active && { color: COLORS.surface }]}>
+                  {tab === 'received' ? 'Received' : 'Sent'}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+
+      <FlatList
+        data={proposals}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.list}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadProposals(true)} />}
+        ListEmptyComponent={
+          loading ? (
+            <CardListSkeleton count={3} />
+          ) : (
+            <EmptyState
+              icon="cafe-outline"
+              title={`No ${role} proposals`}
+              subtitle="Discover builders and invite someone for a meaningful cup of chiya."
+            />
+          )
+        }
+        renderItem={({ item }) => {
+          const otherPerson =
+            item.senderId === user?.id
+              ? item.recipient?.profile?.fullName
+              : item.sender?.profile?.fullName;
+          const badge = STATUS_STYLE[item.status] || {
+            bg: COLORS.surfaceMuted,
+            text: COLORS.dark,
+          };
+
+          return (
+            <View style={styles.card}>
+              {/* Header: Avatar + Participant + Status Pill */}
+              <View style={styles.cardTop}>
+                <Avatar name={otherPerson} size={42} />
+                <View style={styles.personWrap}>
+                  <Text style={styles.personName} numberOfLines={1}>
+                    {item.senderId === user?.id ? `To ${otherPerson || 'Member'}` : `From ${otherPerson || 'Member'}`}
+                  </Text>
+                  <Text style={styles.topicText} numberOfLines={1}>
+                    {item.topic}
+                  </Text>
+                </View>
+                <View style={[styles.statusPill, { backgroundColor: badge.bg }]}>
+                  <Text style={[styles.statusText, { color: badge.text }]}>
+                    {item.status.replace('_', ' ')}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Full-width Editorial Title */}
+              <Text style={styles.title}>{item.title}</Text>
+
+              {/* Personal Message Quote */}
+              <View style={styles.quoteBlock}>
+                <Text style={styles.message}>{item.message}</Text>
+              </View>
+
+              {/* Aligned Metadata List */}
+              <View style={styles.metaList}>
+                <View style={styles.metaItem}>
+                  <View style={styles.metaIconCol}>
+                    <Ionicons name="calendar-outline" size={14} color={COLORS.textSecondary} />
+                  </View>
+                  <Text style={styles.metaText}>
+                    {new Date(item.proposedDateTime).toLocaleString([], {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      hour12: true,
+                    })}{' '}
+                    · {item.durationMinutes} min
+                  </Text>
+                </View>
+                <View style={styles.metaItem}>
+                  <View style={styles.metaIconCol}>
+                    <Ionicons name="location-outline" size={14} color={COLORS.textSecondary} />
+                  </View>
+                  <Text style={styles.metaText}>{item.suggestedLocation}</Text>
+                </View>
+              </View>
+
+              {/* Quick Map & Contact Pills */}
+              {(item.locationMapUrl ||
+                ((item.status === 'ACCEPTED' || item.status === 'CONFIRMED') &&
+                  item.senderContact)) ? (
+                <View style={styles.quickLinksRow}>
+                  {item.locationMapUrl ? (
+                    <TouchableOpacity
+                      onPress={() => Linking.openURL(item.locationMapUrl!)}
+                      style={styles.quickLinkPill}
+                    >
+                      <Ionicons name="map-outline" size={13} color={COLORS.accent} />
+                      <Text style={styles.quickLinkText}>Open Map</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  {(item.status === 'ACCEPTED' || item.status === 'CONFIRMED') &&
+                  item.senderContact ? (
+                    <TouchableOpacity
+                      onPress={() => Linking.openURL(`tel:${item.senderContact}`)}
+                      style={[styles.quickLinkPill, { backgroundColor: COLORS.successSoft }]}
+                    >
+                      <Ionicons name="call-outline" size={13} color={COLORS.success} />
+                      <Text style={[styles.quickLinkText, { color: COLORS.success }]}>
+                        {item.senderContact}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              ) : null}
+
+              {/* Evenly Aligned Action Footer (max 2 buttons per row) */}
+              {((item.status === 'PENDING' || item.status === 'COUNTER_PROPOSED') &&
+                item.recipientId === user?.id) ||
+              (item.status === 'PENDING' && item.senderId === user?.id) ||
+              item.status === 'ACCEPTED' ? (
+                <View style={styles.actions}>
+                  {(item.status === 'PENDING' || item.status === 'COUNTER_PROPOSED') &&
+                    item.recipientId === user?.id && (
+                      <>
+                        <Button
+                          title="Accept"
+                          loading={pendingAction?.id === item.id && pendingAction.action === 'accept'}
+                          disabled={pendingAction?.id === item.id}
+                          onPress={() => handleAction(item.id, 'accept')}
+                          style={{ flex: 1, minHeight: 42 }}
+                        />
+                        <Button
+                          title="Decline"
+                          variant="outline"
+                          loading={pendingAction?.id === item.id && pendingAction.action === 'reject'}
+                          disabled={pendingAction?.id === item.id}
+                          onPress={() => handleAction(item.id, 'reject')}
+                          style={{ flex: 1, minHeight: 42 }}
+                        />
+                      </>
+                    )}
+
+                  {item.status === 'PENDING' && item.senderId === user?.id && (
+                    <Button
+                      title="Cancel Proposal"
+                      variant="soft"
+                      loading={pendingAction?.id === item.id && pendingAction.action === 'cancel'}
+                      disabled={pendingAction?.id === item.id}
+                      onPress={() => handleAction(item.id, 'cancel')}
+                      style={{ flex: 1, minHeight: 42 }}
+                    />
+                  )}
+
+                  {item.status === 'ACCEPTED' && (
+                    <>
+                      <Button
+                        title="Confirm Meetup"
+                        loading={pendingAction?.id === item.id && pendingAction.action === 'confirm'}
+                        disabled={pendingAction?.id === item.id}
+                        onPress={() => handleAction(item.id, 'confirm')}
+                        style={{ flex: 1.4, minHeight: 42 }}
+                      />
+                      <Button
+                        title="Cancel"
+                        variant="soft"
+                        loading={pendingAction?.id === item.id && pendingAction.action === 'cancel'}
+                        disabled={pendingAction?.id === item.id}
+                        onPress={() => handleAction(item.id, 'cancel')}
+                        style={{ flex: 1, minHeight: 42 }}
+                      />
+                    </>
+                  )}
+                </View>
+              ) : null}
+            </View>
+          );
+        }}
+      />
+
+      <CustomModal
+        visible={errorModal !== null}
+        title="Unable to update proposal"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        confirmText="Okay"
+        cancelText={null}
+        destructive
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
+  );
+}
+
+const TOPIC_PRESETS = [
+  'Startups & Entrepreneurship',
+  'FinTech & Payments',
+  'SaaS & Product',
+  'AI & Engineering',
+  'Design & Brand',
+  'Angel Investing',
+];
+
+const DAY_PRESETS = [
+  { label: 'Today', days: 0 },
+  { label: 'Tomorrow', days: 1 },
+  { label: 'In 2 days', days: 2 },
+  { label: 'Custom', days: -1 },
+];
+
+const TIME_SLOTS: Array<{ label: string; value: string }> = [
+  { label: '10:00 AM', value: '10:00' },
+  { label: '1:00 PM', value: '13:00' },
+  { label: '4:00 PM', value: '16:00' },
+  { label: '6:00 PM', value: '18:00' },
+  { label: 'Custom', value: 'Custom' },
+];
+
+const DURATION_PRESETS = [30, 45, 60, 90];
+
+function formatDateInput(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function defaultTomorrowDate(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return formatDateInput(d);
+}
+
+function defaultNextTimeString(): string {
+  const d = new Date(Date.now() + 60 * 60 * 1000);
+  const mins = d.getMinutes() < 30 ? 30 : 0;
+  if (mins === 0) d.setHours(d.getHours() + 1);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+}
+
+export function CreateProposalScreen({
+  route,
+  navigation,
+}: {
+  route?: { params?: { recipientId: string; recipientName: string; problemId?: string } };
+  navigation?: { goBack: () => void };
+}) {
+  const { recipientId = '', recipientName = 'Member', problemId } = route?.params ?? {};
+  const [title, setTitle] = useState('');
+  const [topic, setTopic] = useState('Startups & Entrepreneurship');
+  const [message, setMessage] = useState('');
+  const [suggestedLocation, setSuggestedLocation] = useState('');
+  const [locationMapUrl, setLocationMapUrl] = useState('');
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [senderContact, setSenderContact] = useState('');
+  const [agenda, setAgenda] = useState('');
+  const [selectedDayPreset, setSelectedDayPreset] = useState<number>(1);
+  const [customDate, setCustomDate] = useState(defaultTomorrowDate);
+  const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>('Custom');
+  const [customTime, setCustomTime] = useState(defaultNextTimeString);
+  const [durationMinutes, setDurationMinutes] = useState<number>(45);
+  const [customDurationMode, setCustomDurationMode] = useState(false);
+  const [customDurationText, setCustomDurationText] = useState('45');
+  const [loading, setLoading] = useState(false);
+  const [modalState, setModalState] = useState<{
+    title: string;
+    message: string;
+    success?: boolean;
+  } | null>(null);
+
+  const handlePinGps = async () => {
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status !== 'granted') {
+      setModalState({
+        title: 'Location permission needed',
+        message: 'Allow location access to attach your exact GPS pin, or paste a Google Maps URL below.',
+      });
+      return;
+    }
+    const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+    const lat = Number(loc.coords.latitude.toFixed(6));
+    const lng = Number(loc.coords.longitude.toFixed(6));
+    setCoords({ lat, lng });
+    setLocationMapUrl(`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`);
+  };
+
+  const getAmPm = (): 'AM' | 'PM' => {
+    const baseStr = selectedTimeSlot === 'Custom' ? customTime.trim() : selectedTimeSlot;
+    const h = Number(baseStr.split(':')[0] || 0);
+    return h >= 12 ? 'PM' : 'AM';
+  };
+
+  const toggleAmPm = (period: 'AM' | 'PM') => {
+    const baseStr = selectedTimeSlot === 'Custom' ? customTime.trim() : selectedTimeSlot;
+    const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(baseStr);
+    if (!match) return;
+    let h = Number(match[1]);
+    const m = match[2];
+    if (period === 'AM' && h >= 12) h -= 12;
+    if (period === 'PM' && h < 12) h += 12;
+    setSelectedTimeSlot('Custom');
+    setCustomTime(`${String(h).padStart(2, '0')}:${m}`);
+  };
+
+  const shiftTimeBy = (deltaMinutes: number) => {
+    const baseStr = selectedTimeSlot === 'Custom' ? customTime.trim() : selectedTimeSlot;
+    const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(baseStr);
+    const total = match
+      ? Number(match[1]) * 60 + Number(match[2]) + deltaMinutes
+      : 16 * 60 + deltaMinutes;
+    const wrapped = ((total % 1440) + 1440) % 1440;
+    const hh = String(Math.floor(wrapped / 60)).padStart(2, '0');
+    const mm = String(wrapped % 60).padStart(2, '0');
+    setSelectedTimeSlot('Custom');
+    setCustomTime(`${hh}:${mm}`);
+  };
+
+  const resolveProposedDate = (): Date | null => {
+    const timeStr = selectedTimeSlot === 'Custom' ? customTime.trim() : selectedTimeSlot;
+    const timeMatch = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(timeStr);
+    if (!timeMatch) return null;
+    const hours = Number(timeMatch[1]);
+    const minutes = Number(timeMatch[2]);
+
+    let target: Date;
+    if (selectedDayPreset >= 0) {
+      target = new Date();
+      target.setDate(target.getDate() + selectedDayPreset);
+    } else {
+      const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(customDate.trim());
+      if (!dateMatch) return null;
+      target = new Date(
+        Number(dateMatch[1]),
+        Number(dateMatch[2]) - 1,
+        Number(dateMatch[3]),
+      );
+      if (Number.isNaN(target.getTime())) return null;
+    }
+
+    target.setHours(hours, minutes, 0, 0);
+    return target;
+  };
+
+  const handleSubmit = async () => {
+    const resolvedLocation =
+      suggestedLocation.trim() ||
+      (coords
+        ? `Pinned GPS (${coords.lat}, ${coords.lng})`
+        : locationMapUrl.trim()
+          ? 'Pinned Map Location'
+          : '');
+
+    const missing: string[] = [];
+    if (!title.trim()) missing.push('Title');
+    if (!resolvedLocation) missing.push('Public Location or Map Pin/URL');
+    if (!message.trim()) missing.push('Personal Message');
+
+    if (missing.length > 0) {
+      setModalState({
+        title: 'Missing required fields',
+        message: `Please fill: ${missing.join(', ')}.`,
+      });
+      return;
+    }
+
+    const proposedDate = resolveProposedDate();
+    if (!proposedDate || proposedDate.getTime() <= Date.now()) {
+      setModalState({
+        title: 'Invalid date or time',
+        message: 'Please choose a future date (YYYY-MM-DD) and time (HH:MM in 24h format).',
+      });
+      return;
+    }
+
+    const finalDuration = customDurationMode
+      ? parseInt(customDurationText, 10)
+      : durationMinutes;
+    if (!finalDuration || finalDuration < 15 || finalDuration > 240) {
+      setModalState({
+        title: 'Invalid duration',
+        message: 'Duration must be between 15 and 240 minutes.',
+      });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await api.post('/proposals', {
+        recipientId,
+        title: title.trim(),
+        topic: topic.trim() || 'General',
+        message: message.trim(),
+        suggestedLocation: resolvedLocation,
+        ...(coords ? { locationLat: coords.lat, locationLng: coords.lng } : {}),
+        ...(locationMapUrl.trim() ? { locationMapUrl: locationMapUrl.trim() } : {}),
+        ...(senderContact.trim() ? { senderContact: senderContact.trim() } : {}),
+        agenda: agenda.trim() || undefined,
+        proposedDateTime: proposedDate.toISOString(),
+        durationMinutes: finalDuration,
+        problemId,
+      });
+      setModalState({
+        title: 'Chiya Proposal Sent',
+        message: `Your invitation was sent to ${recipientName}. We will notify you when they respond.`,
+        success: true,
+      });
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error
+          ?.message || 'Could not send proposal';
+      setModalState({
+        title: 'Could not send proposal',
+        message: msg,
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{ padding: SPACING.md, paddingBottom: 48 }}
+      keyboardShouldPersistTaps="handled"
+    >
+      {/* Recipient Hero Card */}
+      <Card style={styles.inviteHero}>
+        <View style={styles.inviteHeroRow}>
+          <Avatar name={recipientName} size={50} />
+          <View style={{ flex: 1, marginLeft: 12 }}>
+            <Text style={styles.kicker}>CHIYA INVITATION</Text>
+            <Text style={styles.inviteTitle} numberOfLines={1}>
+              Meet {recipientName}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.safetyTipBox}>
+          <Ionicons name="shield-checkmark-outline" size={15} color={COLORS.success} />
+          <Text style={styles.safetyTipText}>
+            Always meet at public cafes or coworking spaces.
+          </Text>
+        </View>
+      </Card>
+
+      {/* Section 1: Topic & Title */}
+      <Card>
+        <Text style={styles.sectionLabel}>1. WHAT TO DISCUSS</Text>
+        <Input
+          label="Proposal Title *"
+          value={title}
+          onChangeText={setTitle}
+          placeholder="e.g. Fintech & Payments in Nepal"
+        />
+        <Text style={styles.fieldLabel}>Topic</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.presetRow}
+        >
+          {TOPIC_PRESETS.map((preset) => {
+            const active = topic === preset;
+            return (
+              <TouchableOpacity
+                key={preset}
+                onPress={() => setTopic(preset)}
+                style={[styles.presetChip, active && styles.presetChipActive]}
+              >
+                <Text style={[styles.presetChipText, active && { color: COLORS.surface }]}>
+                  {preset}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </Card>
+
+      {/* Section 2: Date & Duration */}
+      <Card>
+        <Text style={styles.sectionLabel}>2. WHEN &amp; DURATION</Text>
+        <Text style={styles.fieldLabel}>Day</Text>
+        <View style={styles.chipWrap}>
+          {DAY_PRESETS.map((preset) => {
+            const active = selectedDayPreset === preset.days;
+            return (
+              <TouchableOpacity
+                key={preset.label}
+                onPress={() => setSelectedDayPreset(preset.days)}
+                style={[styles.presetChip, active && styles.presetChipActive]}
+              >
+                <Text style={[styles.presetChipText, active && { color: COLORS.surface }]}>
+                  {preset.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {selectedDayPreset === -1 ? (
+          <Input
+            label="Custom Date (YYYY-MM-DD)"
+            value={customDate}
+            onChangeText={setCustomDate}
+            placeholder="2026-12-31"
+          />
+        ) : null}
+
+        <Text style={[styles.fieldLabel, { marginTop: 10 }]}>Time</Text>
+        <View style={styles.chipWrap}>
+          {TIME_SLOTS.map((slot) => {
+            const active = selectedTimeSlot === slot.value;
+            return (
+              <TouchableOpacity
+                key={slot.value}
+                onPress={() => {
+                  setSelectedTimeSlot(slot.value);
+                  if (slot.value !== 'Custom') setCustomTime(slot.value);
+                }}
+                style={[styles.presetChip, active && styles.presetChipActive]}
+              >
+                <Text style={[styles.presetChipText, active && { color: COLORS.surface }]}>
+                  {slot.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+          <TouchableOpacity
+            onPress={() => shiftTimeBy(-15)}
+            style={styles.presetChip}
+          >
+            <Text style={styles.presetChipText}>-15m</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => shiftTimeBy(15)}
+            style={styles.presetChip}
+          >
+            <Text style={styles.presetChipText}>+15m</Text>
+          </TouchableOpacity>
+        </View>
+
+        {selectedTimeSlot === 'Custom' ? (
+          <View style={{ marginTop: 6 }}>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+              {(['AM', 'PM'] as const).map((period) => {
+                const active = getAmPm() === period;
+                return (
+                  <TouchableOpacity
+                    key={period}
+                    onPress={() => toggleAmPm(period)}
+                    style={[styles.presetChip, active && styles.presetChipActive]}
+                  >
+                    <Text style={[styles.presetChipText, active && { color: COLORS.surface }]}>
+                      {period}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <Input
+              label="Custom Time (24h HH:MM)"
+              value={customTime}
+              onChangeText={setCustomTime}
+              placeholder="16:30"
+            />
+          </View>
+        ) : null}
+
+        {(() => {
+          const previewDate = resolveProposedDate();
+          const previewDuration = customDurationMode
+            ? parseInt(customDurationText, 10) || durationMinutes
+            : durationMinutes;
+          return previewDate ? (
+            <View style={styles.schedulePreview}>
+              <Ionicons name="time-outline" size={15} color={COLORS.primary} />
+              <Text style={styles.schedulePreviewText}>
+                {previewDate.toLocaleString([], {
+                  weekday: 'short',
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hour12: true,
+                })}{' '}
+                · {previewDuration} min
+              </Text>
+            </View>
+          ) : null;
+        })()}
+
+        <Text style={[styles.fieldLabel, { marginTop: 10 }]}>Duration</Text>
+        <View style={styles.chipWrap}>
+          {DURATION_PRESETS.map((mins) => {
+            const active = !customDurationMode && durationMinutes === mins;
+            return (
+              <TouchableOpacity
+                key={mins}
+                onPress={() => {
+                  setCustomDurationMode(false);
+                  setDurationMinutes(mins);
+                }}
+                style={[styles.presetChip, active && styles.presetChipActive]}
+              >
+                <Text style={[styles.presetChipText, active && { color: COLORS.surface }]}>
+                  {mins} min
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+          <TouchableOpacity
+            onPress={() => setCustomDurationMode(true)}
+            style={[styles.presetChip, customDurationMode && styles.presetChipActive]}
+          >
+            <Text style={[styles.presetChipText, customDurationMode && { color: COLORS.surface }]}>
+              Custom
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {customDurationMode ? (
+          <Input
+            label="Custom Duration (minutes)"
+            value={customDurationText}
+            onChangeText={setCustomDurationText}
+            keyboardType="number-pad"
+            placeholder="45"
+          />
+        ) : null}
+      </Card>
+
+      {/* Section 3: Location & Contact */}
+      <Card>
+        <Text style={styles.sectionLabel}>3. WHERE TO MEET &amp; CONTACT</Text>
+        <Input
+          label="Public Cafe / Venue *"
+          value={suggestedLocation}
+          onChangeText={setSuggestedLocation}
+          placeholder="Himalayan Java, Jhamsikhel"
+        />
+        <Button
+          title={coords ? `GPS Pin Attached (${coords.lat}, ${coords.lng})` : 'Pin Current GPS Location'}
+          icon="locate-outline"
+          variant="soft"
+          onPress={handlePinGps}
+          style={{ marginBottom: 14, minHeight: 42 }}
+        />
+        <Input
+          label="Google Maps / Exact Map URL (optional)"
+          value={locationMapUrl}
+          onChangeText={setLocationMapUrl}
+          autoCapitalize="none"
+          keyboardType="url"
+          placeholder="https://maps.google.com/?q=..."
+        />
+        <Input
+          label="Your Phone Number (shared after acceptance)"
+          value={senderContact}
+          onChangeText={setSenderContact}
+          keyboardType="phone-pad"
+          placeholder="+977 98XXXXXXXX"
+        />
+      </Card>
+
+      {/* Section 4: Message & Agenda */}
+      <Card>
+        <Text style={styles.sectionLabel}>4. PERSONAL NOTE</Text>
+        <Input
+          label="Message *"
+          value={message}
+          onChangeText={setMessage}
+          multiline
+          placeholder="Would love to grab chiya and exchange ideas on..."
+        />
+        <Input
+          label="Discussion Agenda (optional)"
+          value={agenda}
+          onChangeText={setAgenda}
+          multiline
+          placeholder="15m intros · 20m ideas · 10m next steps"
+        />
+      </Card>
+
+      <Button
+        title="Send Chiya Proposal"
+        icon="cafe-outline"
+        onPress={handleSubmit}
+        loading={loading}
+        style={{ minHeight: 52 }}
+      />
+
+      <CustomModal
+        visible={modalState !== null}
+        title={modalState?.title || ''}
+        message={modalState?.message || ''}
+        icon={modalState?.success ? 'cafe-outline' : 'alert-circle-outline'}
+        confirmText={modalState?.success ? 'Done' : 'Got it'}
+        cancelText={null}
+        destructive={!modalState?.success}
+        onConfirm={() => {
+          const wasSuccess = modalState?.success;
+          setModalState(null);
+          if (wasSuccess) navigation?.goBack();
+        }}
+        onClose={() => {
+          const wasSuccess = modalState?.success;
+          setModalState(null);
+          if (wasSuccess) navigation?.goBack();
+        }}
+      />
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.background },
+  header: { paddingHorizontal: SPACING.md, paddingTop: 6, paddingBottom: 8 },
+  kicker: { fontFamily: FONTS.sansBold, fontSize: 11, letterSpacing: 1, color: COLORS.accent },
+  pageTitle: { ...TYPOGRAPHY.h1, color: COLORS.dark, marginTop: 4, marginBottom: 12 },
+  segmented: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 4,
+  },
+  segBtn: { flex: 1, paddingVertical: 9, borderRadius: 9, alignItems: 'center' },
+  segBtnActive: { backgroundColor: COLORS.dark },
+  segText: { fontFamily: FONTS.sansSemiBold, fontSize: 13, color: COLORS.dark },
+  list: { paddingHorizontal: SPACING.md, paddingBottom: 110 },
+  card: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 16,
+    marginTop: 12,
+  },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  personWrap: { flex: 1, minWidth: 0 },
+  personName: { fontFamily: FONTS.sansSemiBold, fontSize: 14, color: COLORS.dark },
+  topicText: { fontFamily: FONTS.sansRegular, fontSize: 12, color: COLORS.textSecondary, marginTop: 1 },
+  statusPill: {
+    flexShrink: 0,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
+  },
+  statusText: { fontFamily: FONTS.sansBold, fontSize: 10, letterSpacing: 0.4 },
+  title: {
+    fontFamily: FONTS.displaySemiBold,
+    fontSize: 18,
+    lineHeight: 24,
+    color: COLORS.dark,
+    marginTop: 12,
+  },
+  quoteBlock: {
+    marginTop: 10,
+    paddingLeft: 12,
+    borderLeftWidth: 2,
+    borderLeftColor: COLORS.accent,
+  },
+  message: { ...TYPOGRAPHY.body, color: COLORS.dark },
+  metaList: { marginTop: 12, gap: 6 },
+  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  metaIconCol: { width: 18, alignItems: 'center' },
+  metaText: { flex: 1, fontFamily: FONTS.sansRegular, fontSize: 13, color: COLORS.textSecondary },
+  quickLinksRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+  },
+  quickLinkPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.accentSoft,
+  },
+  quickLinkText: { fontFamily: FONTS.sansSemiBold, fontSize: 12, color: COLORS.accent },
+  actions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  headerTitle: { ...TYPOGRAPHY.h1, color: COLORS.dark, marginBottom: 10 },
+  inviteHero: { marginBottom: 12 },
+  inviteHeroRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+  inviteTitle: { ...TYPOGRAPHY.h1, color: COLORS.dark, marginTop: 2 },
+  sectionLabel: {
+    fontFamily: FONTS.sansBold,
+    fontSize: 11,
+    letterSpacing: 0.9,
+    color: COLORS.accent,
+    marginBottom: 12,
+  },
+  fieldLabel: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 13,
+    color: COLORS.dark,
+    marginBottom: 8,
+  },
+  presetRow: { gap: 8, paddingBottom: 4 },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  presetChip: {
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  presetChipActive: { backgroundColor: COLORS.primary },
+  presetChipText: { fontFamily: FONTS.sansSemiBold, fontSize: 12.5, color: COLORS.dark },
+  safetyTipBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.successSoft,
+    padding: 10,
+    borderRadius: RADIUS.md,
+  },
+  safetyTipText: { flex: 1, fontFamily: FONTS.sansMedium, fontSize: 12, color: COLORS.success },
+  schedulePreview: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 10,
+    marginBottom: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primarySoft,
+  },
+  schedulePreviewText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 13,
+    color: COLORS.primary,
+  },
+});
