@@ -1,5 +1,6 @@
 import React from 'react';
 import { AppShowcase } from '@/components/AppShowcase';
+import { SiteHeader } from '@/components/SiteHeader';
 import {
   Briefcase,
   Coffee,
@@ -10,12 +11,18 @@ import {
   Users,
 } from 'lucide-react';
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://chiyapuff.com';
+
 function ChiyaLogo() {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sand bg-white">
-        <Coffee className="h-5 w-5 text-chai" />
-      </div>
+      <img
+        src="/logo.png"
+        alt="Chiya Puff logo"
+        width={36}
+        height={36}
+        className="h-9 w-9 rounded-xl border border-sand bg-white object-cover"
+      />
       <span className="font-display text-xl font-bold tracking-tight text-ink">
         Chiya Puff
       </span>
@@ -72,97 +79,147 @@ const AUDIENCE = [
   },
 ];
 
+const FAQS = [
+  {
+    question: 'What is Chiya Puff?',
+    answer:
+      'Chiya Puff is a real-world networking and collaboration app that helps founders, software engineers, designers, and problem-solvers meet face-to-face over 45-minute coffee or chiya conversations.',
+  },
+  {
+    question: 'Is Chiya Puff a dating app?',
+    answer:
+      'No. Chiya Puff is strictly built for professional networking, startup collaboration, mentorship, and problem solving in public cafes and coworking spaces.',
+  },
+  {
+    question: 'How do Chiya Proposals work?',
+    answer:
+      'Instead of sending vague cold messages, you send a structured Chiya Proposal with a conversation topic, proposed time, duration, and public cafe or GPS pin. Both people confirm before meeting and can sync it to their calendar.',
+  },
+  {
+    question: 'How does Chiya Puff protect my location privacy?',
+    answer:
+      'Discover filters use approximate city or neighborhood radius (~1.1 km) and never broadcast your exact home address. Public map pins are only shared inside specific meetup proposals.',
+  },
+  {
+    question: 'Which platforms does Chiya Puff support?',
+    answer:
+      'Chiya Puff runs on both Android and iOS via React Native and Expo, backed by a real-time messaging and REST API.',
+  },
+];
+
+const STRUCTURED_DATA = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      name: 'Chiya Puff',
+      url: siteUrl,
+      logo: `${siteUrl}/logo.png`,
+      description:
+        'A real-world networking platform connecting founders, engineers, and builders over meaningful coffee and chiya meetups.',
+    },
+    {
+      '@type': 'SoftwareApplication',
+      name: 'Chiya Puff',
+      operatingSystem: 'Android, iOS',
+      applicationCategory: 'SocialNetworkingApplication',
+      description:
+        'Discover builders nearby, send structured 45-minute Chiya Proposals, coordinate in real-time chat, and share Guff Stories.',
+      creator: {
+        '@type': 'Organization',
+        name: 'Codynex Nepal — Software Engineering & Digital Product Company',
+        url: 'https://codynexnepal.netlify.app/',
+      },
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+      },
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: FAQS.map((item) => ({
+        '@type': 'Question',
+        name: item.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.answer,
+        },
+      })),
+    },
+  ],
+};
+
 export default function HomePage() {
   return (
     <div className="min-h-screen bg-cream text-ink">
-      {/* Navigation */}
-      <header className="sticky top-0 z-30 border-b border-sand bg-cream/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
-          <ChiyaLogo />
-          <nav className="hidden items-center gap-7 text-sm font-medium text-ink/80 md:flex">
-            <a href="#what-it-is" className="hover:text-ink">
-              What it is
-            </a>
-            <a href="#inside-the-app" className="hover:text-ink">
-              Inside the app
-            </a>
-            <a href="#who-uses-it" className="hover:text-ink">
-              Who it is for
-            </a>
-          </nav>
-          <a
-            href="#get-started"
-            className="rounded-full bg-espresso px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
-          >
-            Get the app
-          </a>
-        </div>
-      </header>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }}
+      />
+
+      <SiteHeader />
 
       {/* Hero */}
-      <section className="mx-auto max-w-6xl px-5 pb-16 pt-12 sm:px-8 sm:pt-16">
-        <div className="grid items-center gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-6 space-y-6">
-            <p className="inline-flex items-center gap-2 rounded-full border border-sand bg-white px-3.5 py-1.5 text-xs font-semibold text-chai">
-              <span className="h-2 w-2 rounded-full bg-emerald" />
-              Built for real conversations in Nepal and beyond
-            </p>
+      <main>
+        <section className="mx-auto max-w-6xl px-4 pb-14 pt-10 sm:px-8 sm:pb-16 sm:pt-16">
+          <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
+            <div className="space-y-6 lg:col-span-6">
+              <h1 className="font-display text-3xl font-semibold leading-[1.12] tracking-tight text-ink sm:text-5xl">
+                One cup. Two strangers. Endless possibilities.
+              </h1>
 
-            <h1 className="font-display text-4xl font-semibold leading-[1.12] tracking-tight text-ink sm:text-5xl">
-              One cup. Two strangers. Endless possibilities.
-            </h1>
+              <p className="max-w-xl text-base leading-relaxed text-ink/75 sm:text-lg">
+                Chiya Puff is a networking and collaboration app that turns online
+                introductions into purposeful offline conversations over tea or
+                coffee—around startups, technology, and real-world problem solving.
+              </p>
 
-            <p className="max-w-xl text-base leading-relaxed text-ink/75 sm:text-lg">
-              Chiya Puff is a networking and collaboration app that turns online
-              introductions into purposeful offline conversations over tea or
-              coffee—around startups, technology, and real-world problem solving.
-            </p>
+              <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
+                <a
+                  href="#inside-the-app"
+                  className="inline-flex justify-center rounded-full bg-espresso px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-chai"
+                >
+                  Explore the app UI
+                </a>
+                <a
+                  href="#what-it-is"
+                  className="inline-flex justify-center rounded-full border border-sand bg-white px-6 py-3 text-sm font-semibold text-ink transition-colors hover:border-espresso/40"
+                >
+                  How it works
+                </a>
+              </div>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <a
-                href="#inside-the-app"
-                className="rounded-full bg-espresso px-6 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
-              >
-                Explore the app UI
-              </a>
-              <a
-                href="#what-it-is"
-                className="rounded-full border border-sand bg-white px-6 py-3 text-sm font-semibold text-ink hover:border-espresso/40"
-              >
-                How it works
-              </a>
+              <p className="text-xs font-medium text-ink/60">
+                Not a dating app. Not a noisy social feed. Built around verified
+                public meetups and real collaboration.
+              </p>
             </div>
 
-            <p className="text-xs font-medium text-ink/60">
-              Not a dating app. Not a noisy social feed. Built around verified
-              public meetups and real collaboration.
-            </p>
-          </div>
-
-          <div className="lg:col-span-6 flex justify-center lg:justify-end">
-            <div className="relative flex items-center gap-4">
-              <div className="w-[265px] sm:w-[295px] rounded-[2.3rem] border-[6px] border-espresso bg-espresso p-1.5 shadow-2xl">
-                <div className="overflow-hidden rounded-[1.85rem] bg-cream">
-                  <img
-                    src="/screenshots/discover-hero.png"
-                    alt="Chiya Puff Discover screen"
-                    className="h-auto w-full object-cover"
-                  />
+            <div className="flex justify-center lg:col-span-6 lg:justify-end">
+              <div className="relative flex items-center gap-4">
+                <div className="w-full max-w-[265px] rounded-[2.2rem] border-[6px] border-espresso bg-espresso p-1.5 shadow-2xl sm:w-[295px] sm:max-w-none sm:rounded-[2.3rem]">
+                  <div className="overflow-hidden rounded-[1.8rem] bg-cream sm:rounded-[1.85rem]">
+                    <img
+                      src="/screenshots/discover-hero.png"
+                      alt="Chiya Puff Discover screen"
+                      className="h-auto w-full object-cover"
+                    />
+                  </div>
                 </div>
-              </div>
-              <div className="hidden sm:block w-[210px] -ml-10 mt-14 rounded-[1.9rem] border-[5px] border-espresso bg-espresso p-1 shadow-xl">
-                <div className="overflow-hidden rounded-[1.5rem] bg-cream">
-                  <img
-                    src="/screenshots/feed-stories.png"
-                    alt="Chiya Puff Stories and Ideas feed"
-                    className="h-auto w-full object-cover"
-                  />
+                <div className="-ml-10 mt-14 hidden w-[210px] rounded-[1.9rem] border-[5px] border-espresso bg-espresso p-1 shadow-xl sm:block">
+                  <div className="overflow-hidden rounded-[1.5rem] bg-cream">
+                    <img
+                      src="/screenshots/feed-stories.png"
+                      alt="Chiya Puff Stories and Ideas feed"
+                      className="h-auto w-full object-cover"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
       {/* What it does */}
       <section id="what-it-is" className="border-t border-sand bg-white py-16 sm:py-20">
@@ -250,16 +307,46 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* FAQ (SEO + AEO) */}
+      <section id="faq" className="border-t border-sand bg-cream py-16 sm:py-20">
+        <div className="mx-auto max-w-6xl px-4 sm:px-8">
+          <div className="max-w-2xl">
+            <h2 className="font-display text-3xl font-semibold text-ink sm:text-4xl">
+              Frequently asked questions
+            </h2>
+            <p className="mt-3 text-base leading-relaxed text-ink/75">
+              Straight answers on how Chiya Puff works, who it is built for, and how privacy is handled.
+            </p>
+          </div>
+
+          <dl className="mt-10 grid gap-6 md:grid-cols-2">
+            {FAQS.map((item) => (
+              <div
+                key={item.question}
+                className="rounded-2xl border border-sand bg-white p-6"
+              >
+                <dt className="font-display text-lg font-semibold text-ink">
+                  {item.question}
+                </dt>
+                <dd className="mt-2 text-sm leading-relaxed text-ink/75">
+                  {item.answer}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+
       {/* Closing CTA */}
       <section id="get-started" className="border-t border-sand bg-espresso py-16 text-white">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-8 px-5 sm:px-8 lg:flex-row lg:items-center">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-8 px-4 sm:px-8 lg:flex-row lg:items-center">
           <div className="max-w-xl">
             <h2 className="font-display text-3xl font-semibold sm:text-4xl">
               Start your next conversation over chiya.
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-white/75 sm:text-base">
-              Available for Android and iOS via React Native &amp; Expo, backed by
-              a dedicated REST + real-time messaging API.
+              Available for Android and iOS. Built for purposeful offline
+              meetups, verified profiles, and real-time conversations.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -270,21 +357,102 @@ export default function HomePage() {
               View app screens
             </a>
             <a
-              href="https://chiya-puff.vercel.app/api/v1/health"
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-full border border-white/25 px-6 py-3 text-sm font-semibold text-white hover:border-white/50"
+              href="#faq"
+              className="rounded-full border border-white/25 px-6 py-3 text-sm font-semibold text-white transition-colors hover:border-white/50"
             >
-              API status
+              Read FAQ
             </a>
           </div>
         </div>
       </section>
+      </main>
 
-      <footer className="border-t border-sand bg-cream py-8">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 text-xs text-ink/60 sm:flex-row sm:px-8">
-          <ChiyaLogo />
-          <p>One cup. Two strangers. Endless possibilities.</p>
+      <footer className="border-t border-sand bg-cream">
+        <div className="mx-auto max-w-6xl px-4 py-12 sm:px-8 sm:py-16">
+          <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-12">
+            {/* Brand column */}
+            <div className="space-y-4 lg:col-span-5">
+              <ChiyaLogo />
+              <p className="max-w-sm text-sm leading-relaxed text-ink/75">
+                One cup. Two strangers. Endless possibilities. Real-world
+                networking over tea and coffee for founders, engineers, and
+                problem-solvers.
+              </p>
+              <div className="inline-flex items-center gap-2 rounded-full border border-sand bg-white px-3 py-1 text-xs font-medium text-ink/70">
+                <span>Android &amp; iOS</span>
+                <span className="text-sand">•</span>
+                <span>Kathmandu &amp; beyond</span>
+              </div>
+            </div>
+
+            {/* Product links */}
+            <div className="space-y-3 lg:col-span-3 lg:col-start-7">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-ink/50">
+                Product
+              </h3>
+              <ul className="space-y-2.5 text-sm font-medium text-ink/80">
+                <li>
+                  <a href="#what-it-is" className="transition-colors hover:text-chai">
+                    What it does
+                  </a>
+                </li>
+                <li>
+                  <a href="#inside-the-app" className="transition-colors hover:text-chai">
+                    Inside the app
+                  </a>
+                </li>
+                <li>
+                  <a href="#who-uses-it" className="transition-colors hover:text-chai">
+                    Who it is for
+                  </a>
+                </li>
+                <li>
+                  <a href="#faq" className="transition-colors hover:text-chai">
+                    FAQ
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            {/* Platform & resources */}
+            <div className="space-y-3 lg:col-span-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-ink/50">
+                Resources
+              </h3>
+              <ul className="space-y-2.5 text-sm font-medium text-ink/80">
+                <li>
+                  <a href="#get-started" className="transition-colors hover:text-chai">
+                    Get the app
+                  </a>
+                </li>
+                <li>
+                  <a href="/llms.txt" className="transition-colors hover:text-chai">
+                    LLM &amp; AEO summary
+                  </a>
+                </li>
+                <li>
+                  <a href="/sitemap.xml" className="transition-colors hover:text-chai">
+                    Sitemap
+                  </a>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-sand pt-6 text-xs text-ink/60 sm:flex-row sm:items-center">
+            <p>&copy; {new Date().getFullYear()} Chiya Puff. All rights reserved.</p>
+            <p>
+              Developed by{' '}
+              <a
+                href="https://codynexnepal.netlify.app/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-ink/80 underline decoration-sand underline-offset-4 transition-colors hover:text-chai hover:decoration-chai"
+              >
+                Codynex Nepal — Software Engineering &amp; Digital Product Company
+              </a>
+            </p>
+          </div>
         </div>
       </footer>
     </div>

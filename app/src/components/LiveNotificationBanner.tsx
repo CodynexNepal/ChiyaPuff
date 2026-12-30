@@ -2,13 +2,13 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRealtimeStore } from '../store/realtimeStore';
+import { LiveToast, useRealtimeStore } from '../store/realtimeStore';
 import { COLORS, FONTS, RADIUS, SHADOWS, SPACING } from '../theme/tokens';
 
 export function LiveNotificationBanner({
   onPress,
 }: {
-  onPress?: () => void;
+  onPress?: (toast: LiveToast) => void;
 }) {
   const insets = useSafeAreaInsets();
   const liveToast = useRealtimeStore((s) => s.liveToast);
@@ -24,8 +24,9 @@ export function LiveNotificationBanner({
       <TouchableOpacity
         activeOpacity={0.92}
         onPress={() => {
+          const current = liveToast;
           clearToast();
-          onPress?.();
+          onPress?.(current);
         }}
         style={[styles.toast, SHADOWS.md]}
       >

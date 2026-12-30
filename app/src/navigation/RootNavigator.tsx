@@ -289,6 +289,45 @@ export function RootNavigator() {
     };
   }, [user, startRealtime, stopRealtime, connectMessaging, disconnectMessaging]);
 
+  useEffect(() => {
+    if (!user) return;
+    let subscription: { remove: () => void } | undefined;
+
+    const openFromNotificationData = (data: Record<string, unknown> | undefined) => {
+      if (!navigationRef.isReady()) return;
+      const convId =
+        typeof data?.conversationId === 'string' ? data.conversationId : undefined;
+      if (convId) {
+        navigationRef.navigate('ChatThread', { conversationId: convId });
+      } else {
+        navigationRef.navigate('Notifications');
+      }
+    };
+
+    void (async () => {
+      try {
+        const Notifications = await import('expo-notifications');
+        const initial = await Notifications.getLastNotificationResponseAsync();
+        if (initial?.notification?.request?.content?.data) {
+          openFromNotificationData(
+            initial.notification.request.content.data as Record<string, unknown>,
+          );
+        }
+        subscription = Notifications.addNotificationResponseReceivedListener((res) => {
+          openFromNotificationData(
+            res.notification.request.content.data as Record<string, unknown> | undefined,
+          );
+        });
+      } catch {
+        // Ignore in environments without expo-notifications support
+      }
+    })();
+
+    return () => {
+      subscription?.remove();
+    };
+  }, [user]);
+
   if (!isHydrated) {
     return (
       <View
@@ -355,8 +394,13 @@ export function RootNavigator() {
         </Stack.Navigator>
       </NavigationContainer>
       <LiveNotificationBanner
-        onPress={() => {
-          if (navigationRef.isReady()) {
+        onPress={(toast) => {
+          if (!navigationRef.isReady()) return;
+          if (toast.conversationId) {
+            navigationRef.navigate('ChatThread', {
+              conversationId: toast.conversationId,
+            });
+          } else {
             navigationRef.navigate('Notifications');
           }
         }}

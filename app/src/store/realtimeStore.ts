@@ -18,6 +18,7 @@ export type RealtimeTopic =
 export interface LiveToast {
   title: string;
   body: string;
+  conversationId?: string;
 }
 
 interface RealtimeState {
@@ -25,6 +26,7 @@ interface RealtimeState {
   liveToast: LiveToast | null;
   versions: Record<RealtimeTopic, number>;
   refreshUnreadCount: (playOnIncrease?: boolean) => Promise<void>;
+  showToast: (toast: LiveToast, playSound?: boolean) => void;
   clearToast: () => void;
   bumpTopic: (topic: RealtimeTopic) => void;
   start: () => void;
@@ -51,6 +53,15 @@ export const useRealtimeStore = create<RealtimeState>((set, get) => ({
   },
 
   clearToast: () => set({ liveToast: null }),
+
+  showToast: (toast, playSound = true) => {
+    if (playSound) {
+      void playNotificationSound();
+    }
+    set({ liveToast: toast });
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => set({ liveToast: null }), 4500);
+  },
 
   refreshUnreadCount: async (playOnIncrease = false) => {
     try {

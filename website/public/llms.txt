@@ -1,0 +1,22 @@
+# Chiya Puff
+
+> One cup. Two strangers. Endless possibilities.
+
+Chiya Puff is a real-world networking mobile platform built in Nepal that connects founders, software engineers, designers, and problem-solvers over intentional 45-minute coffee and chiya meetups.
+
+## What Chiya Puff Does
+- **Discover People Nearby**: Browse profiles by city, skills, interests, and real-time active status.
+- **Send Chiya Proposals**: Propose a 45-minute meetup with a specific topic, time, and cafe or pinned GPS location.
+- **Real-Time Messaging**: Coordinate meetups with private 1-to-1 and group chats, voice notes, media sharing, and delivery/read receipts.
+- **Stories & Problem of the Day**: Read and publish founder journeys, product ideas, and community problems.
+- **Verified Profiles**: Build trust with verified badges, skills, bio, followers, and meetup history.
+
+## Who Uses Chiya Puff
+- Startup founders seeking co-founders, early adopters, or candid feedback.
+- Software engineers and product builders looking to collaborate outside social media noise.
+- Designers, creatives, students, and early-career builders connecting with mentors and peers.
+
+## Platform Details
+- **Mobile App**: iOS and Android (React Native / Expo)
+- **Primary Regions**: Kathmandu, Lalitpur, Bhaktapur, Pokhara, and builders globally
+- **Canonical URL**: https://chiyapuff.com

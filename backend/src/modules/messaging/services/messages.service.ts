@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../../database/prisma.service';
+import { NotificationsService } from '../../notifications/notifications.service';
 import { SendMessageDto } from '../dto/messaging.dto';
 import { MessagingGateway } from '../gateways/messaging.gateway';
 import { ConversationsService } from './conversations.service';
@@ -50,6 +51,7 @@ export class MessagesService {
     private readonly prisma: PrismaService,
     private readonly conversations: ConversationsService,
     private readonly gateway: MessagingGateway,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private get db(): MsgDbClient {
@@ -140,12 +142,17 @@ export class MessagesService {
     const conv = (await this.db.conversation.findUnique({
       where: { id: conversationId },
       include: {
-        members: { where: { leftAt: null }, select: { userId: true } },
+        members: {
+          where: { leftAt: null },
+          select: { userId: true, mutedUntil: true },
+        },
+        group: { select: { name: true } },
       },
     })) as {
       id: string;
       type: string;
-      members: Array<{ userId: string }>;
+      members: Array<{ userId: string; mutedUntil: Date | null }>;
+      group?: { name: string } | null;
     } | null;
 
     if (!conv) {
@@ -257,7 +264,99 @@ export class MessagesService {
     });
     this.gateway.emitToConversation(conversationId, 'message:new', created);
 
+    void this.dispatchMessageNotifications({
+      senderId: userId,
+      conversationId,
+      convType: conv.type,
+      groupName: conv.group?.name,
+      members: conv.members,
+      created,
+      dto,
+    });
+
     return created;
+  }
+
+  private async dispatchMessageNotifications(params: {
+    senderId: string;
+    conversationId: string;
+    convType: string;
+    groupName?: string;
+    members: Array<{ userId: string; mutedUntil: Date | null }>;
+    created: Record<string, unknown>;
+    dto: SendMessageDto;
+  }): Promise<void> {
+    try {
+      const now = new Date();
+      const recipientIds = params.members
+        .filter(
+          (m) =>
+            m.userId !== params.senderId &&
+            (!m.mutedUntil || new Date(m.mutedUntil) <= now),
+        )
+        .map((m) => m.userId);
+      if (recipientIds.length === 0) return;
+
+      const senderObj = params.created.sender as
+        | { profile?: { fullName?: string | null } | null }
+        | undefined;
+      const senderName = senderObj?.profile?.fullName?.trim() || 'Someone';
+      const title =
+        params.convType === 'GROUP' && params.groupName
+          ? `${senderName} • ${params.groupName}`
+          : senderName;
+
+      const preview = this.buildMessagePreview(params.dto);
+      const data = {
+        type: 'CHAT_MESSAGE',
+        conversationId: params.conversationId,
+        messageId: String(params.created.id ?? ''),
+        senderId: params.senderId,
+        senderName,
+      };
+
+      for (const recipientId of recipientIds) {
+        this.gateway.emitToUser(recipientId, 'message:notify', {
+          ...data,
+          title,
+          body: preview,
+        });
+      }
+
+      await this.notifications.sendPushToUsers({
+        userIds: recipientIds,
+        title,
+        body: preview,
+        data,
+        respectPushPref: true,
+      });
+    } catch {
+      // Push dispatch must never break message delivery
+    }
+  }
+
+  private buildMessagePreview(dto: SendMessageDto): string {
+    const text = dto.body?.trim();
+    if (text) {
+      return text.length > 140 ? `${text.slice(0, 137)}...` : text;
+    }
+    switch (dto.type) {
+      case 'IMAGE':
+        return 'Sent a photo';
+      case 'VIDEO':
+        return 'Sent a video';
+      case 'VOICE':
+      case 'AUDIO':
+        return 'Sent a voice message';
+      case 'DOCUMENT':
+        return 'Sent a document';
+      case 'LOCATION':
+        return 'Shared a location';
+      case 'CONTACT':
+        return 'Shared a contact';
+      default:
+        return 'Sent a message';
+    }
   }
 
   async markDelivered(userId: string, conversationId: string, upToSeq: number) {

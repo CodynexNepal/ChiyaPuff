@@ -3,6 +3,8 @@ import { Platform } from 'react-native';
 import { io, Socket } from 'socket.io-client';
 import { create } from 'zustand';
 import { ACCESS_TOKEN_KEY, API_URL, api, uploadMultipart } from '../services/api';
+import { presentLocalNotification } from '../services/notifications';
+import { useRealtimeStore } from './realtimeStore';
 
 const API_ORIGIN = API_URL.replace(/\/api\/v1\/?$/, '');
 
@@ -278,6 +280,35 @@ export const useMessagingStore = create<MessagingState>((set, get) => ({
       }
       void get().fetchConversations();
     });
+
+    socket.on(
+      'message:notify',
+      (evt: {
+        conversationId: string;
+        messageId: string;
+        title: string;
+        body: string;
+        senderId: string;
+      }) => {
+        if (!evt?.conversationId || evt.senderId === myUserId) return;
+        void get().fetchConversations();
+        // Suppress banner & sound when the user is already inside this conversation
+        if (get().activeConversationId === evt.conversationId) return;
+
+        useRealtimeStore.getState().showToast(
+          {
+            title: evt.title,
+            body: evt.body,
+            conversationId: evt.conversationId,
+          },
+          true,
+        );
+        void presentLocalNotification(evt.title, evt.body, {
+          type: 'CHAT_MESSAGE',
+          conversationId: evt.conversationId,
+        });
+      },
+    );
 
     socket.on(
       'message:receipt',

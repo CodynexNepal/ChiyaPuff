@@ -123,8 +123,8 @@ export function AppShowcase() {
         </div>
       </div>
 
-      <div className="lg:col-span-7 flex justify-center gap-5">
-        <div className="w-[270px] sm:w-[295px] rounded-[2.2rem] border-[6px] border-espresso bg-espresso p-1.5 shadow-xl">
+      <div className="flex justify-center gap-5 lg:col-span-7">
+        <div className="w-full max-w-[270px] rounded-[2.2rem] border-[6px] border-espresso bg-espresso p-1.5 shadow-xl sm:w-[295px] sm:max-w-none">
           <div className="overflow-hidden rounded-[1.8rem] bg-cream">
             <img
               src={current.screenshot}

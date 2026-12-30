@@ -86,20 +86,13 @@ export class NotificationsService implements OnModuleInit {
     });
 
     if (pref?.pushEnabled !== false) {
-      const user = await this.prisma.user.findUnique({
-        where: { id: params.userId },
-        select: { pushToken: true },
+      await this.sendPushToUsers({
+        userIds: [params.userId],
+        title: params.title,
+        body: params.body,
+        data: params.data,
+        respectPushPref: false,
       });
-      if (user?.pushToken) {
-        if (
-          user.pushToken.startsWith('ExponentPushToken[') ||
-          user.pushToken.startsWith('ExpoPushToken[')
-        ) {
-          await this.dispatchExpoPush(user.pushToken, params.title, params.body, params.data);
-        } else if (this.firebaseReady) {
-          await this.dispatchFcmPush(user.pushToken, params.title, params.body, params.data);
-        }
-      }
     }
 
     this.realtime.emit({
@@ -190,6 +183,64 @@ export class NotificationsService implements OnModuleInit {
       data: { pushToken: dto.pushToken },
     });
     return { registered: true };
+  }
+
+  /**
+   * Sends push notifications to all active registered tokens (PushToken table + legacy User.pushToken)
+   * for the specified users, respecting NotificationPreference.pushEnabled when enabled.
+   */
+  async sendPushToUsers(params: {
+    userIds: string[];
+    title: string;
+    body: string;
+    data?: Record<string, unknown>;
+    respectPushPref?: boolean;
+  }): Promise<void> {
+    const uniqueUserIds = Array.from(new Set(params.userIds)).filter(Boolean);
+    if (uniqueUserIds.length === 0) return;
+
+    let eligibleUserIds = uniqueUserIds;
+    if (params.respectPushPref !== false) {
+      const disabledPrefs = await this.prisma.notificationPreference.findMany({
+        where: { userId: { in: uniqueUserIds }, pushEnabled: false },
+        select: { userId: true },
+      });
+      const disabledSet = new Set(disabledPrefs.map((p) => p.userId));
+      eligibleUserIds = uniqueUserIds.filter((id) => !disabledSet.has(id));
+      if (eligibleUserIds.length === 0) return;
+    }
+
+    const [deviceTokens, legacyUsers] = await Promise.all([
+      this.prisma.pushToken.findMany({
+        where: { userId: { in: eligibleUserIds }, isActive: true },
+        select: { token: true },
+      }),
+      this.prisma.user.findMany({
+        where: { id: { in: eligibleUserIds }, pushToken: { not: null } },
+        select: { pushToken: true },
+      }),
+    ]);
+
+    const tokens = new Set<string>();
+    for (const row of deviceTokens) {
+      if (row.token?.trim()) tokens.add(row.token.trim());
+    }
+    for (const row of legacyUsers) {
+      if (row.pushToken?.trim()) tokens.add(row.pushToken.trim());
+    }
+    if (tokens.size === 0) return;
+
+    await Promise.allSettled(
+      Array.from(tokens).map((token) => {
+        if (token.startsWith('ExponentPushToken[') || token.startsWith('ExpoPushToken[')) {
+          return this.dispatchExpoPush(token, params.title, params.body, params.data);
+        }
+        if (this.firebaseReady) {
+          return this.dispatchFcmPush(token, params.title, params.body, params.data);
+        }
+        return Promise.resolve();
+      }),
+    );
   }
 
   private async dispatchExpoPush(
