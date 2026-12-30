@@ -1,27 +1,17 @@
 import axios from 'axios';
-import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
 import { compressJsonLz4, decompressJsonLz4 } from '../utils/lz4';
 
 export const ACCESS_TOKEN_KEY = 'chiya_guff_access_token';
 export const REFRESH_TOKEN_KEY = 'chiya_guff_refresh_token';
 
+const PRODUCTION_API_URL = 'https://chiya-puff.vercel.app/api/v1';
+
 function resolveApiUrl(): string {
   if (process.env.EXPO_PUBLIC_API_URL) {
     return process.env.EXPO_PUBLIC_API_URL;
   }
-  const hostUri = Constants.expoConfig?.hostUri;
-  if (hostUri) {
-    const host = hostUri.split(':')[0];
-    if (host) {
-      return `http://${host}:4000/api/v1`;
-    }
-  }
-  if (Platform.OS === 'android') {
-    return 'http://10.0.2.2:4000/api/v1';
-  }
-  return 'http://localhost:4000/api/v1';
+  return PRODUCTION_API_URL;
 }
 
 const API_URL = resolveApiUrl();

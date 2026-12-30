@@ -1,7 +1,8 @@
 import axios from 'axios';
 import { compressJsonLz4, decompressJsonLz4 } from '../utils/lz4';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || 'https://chiya-puff.vercel.app/api/v1';
 
 export const api = axios.create({
   baseURL: API_URL,
