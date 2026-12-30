@@ -307,17 +307,15 @@ export function DiscoverScreen({
                   ) : null}
                 </View>
 
-                <View style={{ flex: 1, marginLeft: 13 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-                    <Text style={styles.name} numberOfLines={1}>
-                      {item.fullName}
-                    </Text>
-                    <PresenceBadge isOnline={item.isOnline} />
-                  </View>
-                  <Text style={styles.meta} numberOfLines={1}>
+                <View style={{ flex: 1, marginLeft: 13, marginRight: 10 }}>
+                  <Text style={styles.name}>
+                    {item.fullName}
+                  </Text>
+                  <Text style={styles.meta}>
                     {item.profession || 'Builder & Member'}
                   </Text>
-                  <View style={styles.locationRow}>
+                  <View style={[styles.locationRow, { gap: 8, flexWrap: 'wrap' }]}>
+                    <PresenceBadge isOnline={item.isOnline} />
                     {item.distanceKm != null ? (
                       <View style={styles.distanceTag}>
                         <Ionicons name="navigate" size={10} color={COLORS.primary} />
@@ -339,7 +337,7 @@ export function DiscoverScreen({
               </View>
 
               {item.bio ? (
-                <Text style={styles.bio} numberOfLines={2}>
+                <Text style={styles.bio}>
                   {item.bio}
                 </Text>
               ) : null}
@@ -614,15 +612,20 @@ const styles = StyleSheet.create({
   guffBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'center',
+    gap: 5,
     paddingHorizontal: 9,
-    paddingVertical: 5,
+    height: 26,
     borderRadius: RADIUS.pill,
     backgroundColor: COLORS.accentSoft,
+    flexShrink: 0,
   },
   guffCount: {
     fontFamily: FONTS.sansBold,
     fontSize: 12,
+    lineHeight: 14,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
     color: COLORS.accent,
   },
   bio: {
@@ -689,6 +692,9 @@ const styles = StyleSheet.create({
   followBtnText: {
     fontFamily: FONTS.sansSemiBold,
     fontSize: 13,
+    lineHeight: 15,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
     color: COLORS.dark,
   },
   followBtnTextActive: {
@@ -707,6 +713,9 @@ const styles = StyleSheet.create({
   inviteBtnText: {
     fontFamily: FONTS.sansSemiBold,
     fontSize: 13.5,
+    lineHeight: 15,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
     color: COLORS.surface,
   },
 });

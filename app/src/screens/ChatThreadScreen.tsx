@@ -217,7 +217,7 @@ export function ChatThreadScreen({
           <View style={[styles.presencePill, styles.presenceOfflineNet]}>
             <Ionicons name="cloud-offline-outline" size={13} color={COLORS.error} />
             <Text style={[styles.presenceText, { color: COLORS.error }]}>
-              Reconnecting · Messages queued
+              Reconnecting...
             </Text>
           </View>
         ) : isPeerOnline ? (
