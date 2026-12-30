@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Calendar, Compass, MessageSquare, Newspaper, User } from 'lucide-react';
+import { Calendar, Compass, Newspaper, User } from 'lucide-react';
 
 interface ShowcaseItem {
   id: string;
@@ -115,11 +115,6 @@ export function AppShowcase() {
               </li>
             ))}
           </ul>
-        </div>
-
-        <div className="flex items-center gap-2.5 border-t border-sand pt-4 text-xs font-medium text-ink/65">
-          <MessageSquare className="h-4 w-4 text-chai" />
-          <span>Real screenshots captured from the Chiya Puff React Native mobile app.</span>
         </div>
       </div>
 

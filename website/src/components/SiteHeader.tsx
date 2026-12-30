@@ -72,12 +72,6 @@ export function SiteHeader() {
         {/* Actions */}
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <a
-            href="#inside-the-app"
-            className="hidden text-sm font-medium text-ink/75 transition-colors hover:text-ink lg:inline-flex"
-          >
-            Preview UI
-          </a>
-          <a
             href="#get-started"
             className="inline-flex items-center gap-1.5 rounded-full bg-espresso px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-chai sm:px-5 sm:py-2.5 sm:text-sm"
           >

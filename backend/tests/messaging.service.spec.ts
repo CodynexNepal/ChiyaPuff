@@ -4,6 +4,7 @@ import { MessagingGateway } from '../src/modules/messaging/gateways/messaging.ga
 import { ConversationsService } from '../src/modules/messaging/services/conversations.service';
 import { MessagesService } from '../src/modules/messaging/services/messages.service';
 import { PresenceService } from '../src/modules/messaging/services/presence.service';
+import { NotificationsService } from '../src/modules/notifications/notifications.service';
 
 describe('Messaging (Conversations & Messages)', () => {
   it('blocks creating a direct conversation when a block exists', async () => {
@@ -56,11 +57,15 @@ describe('Messaging (Conversations & Messages)', () => {
       emitToUser: jest.fn(),
       emitToConversation: jest.fn(),
     } as unknown as MessagingGateway;
+    const notificationsMock = {
+      sendPushToUsers: jest.fn().mockResolvedValue(undefined),
+    } as unknown as NotificationsService;
 
     const msgSvc = new MessagesService(
       prismaMock as unknown as PrismaService,
       convSvc,
       gatewayMock,
+      notificationsMock,
     );
 
     const res = await msgSvc.sendMessage('u-1', 'conv-1', {
