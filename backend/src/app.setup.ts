@@ -1,6 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
-import * as cookieParser from 'cookie-parser';
-import * as express from 'express';
+import cookieParser = require('cookie-parser');
+import express = require('express');
 import helmet from 'helmet';
 import { join } from 'path';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';

@@ -31,8 +31,12 @@ export class JobQueueService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleInit(): Promise<void> {
     const { redisUrl } = loadConfig();
-    if (!redisUrl) {
-      this.logger.log('REDIS_URL not set; using in-process background job queue');
+    if (!redisUrl || process.env.VERCEL === '1') {
+      this.logger.log(
+        process.env.VERCEL === '1'
+          ? 'Serverless environment detected; BullMQ worker disabled in-process'
+          : 'REDIS_URL not set; using in-process background job queue',
+      );
       return;
     }
 

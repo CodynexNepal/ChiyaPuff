@@ -53,6 +53,9 @@ export class MessagingGateway
   ) {}
 
   afterInit(server: Server): void {
+    if (process.env.VERCEL === '1') {
+      return;
+    }
     const baseClient = this.redis.getClient();
     if (baseClient) {
       try {
