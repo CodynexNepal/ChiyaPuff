@@ -72,7 +72,8 @@ export function SiteHeader() {
         {/* Actions */}
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <a
-            href="#get-started"
+            href="/base.apk"
+            download="Chiya-Puff.apk"
             className="inline-flex items-center gap-1.5 rounded-full bg-espresso px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-chai sm:px-5 sm:py-2.5 sm:text-sm"
           >
             Get the app
@@ -112,7 +113,8 @@ export function SiteHeader() {
           </div>
           <div className="mt-3 border-t border-sand pt-3">
             <a
-              href="#get-started"
+              href="/base.apk"
+              download="Chiya-Puff.apk"
               onClick={() => setMenuOpen(false)}
               className="flex w-full items-center justify-center gap-1.5 rounded-full bg-espresso px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-chai"
             >

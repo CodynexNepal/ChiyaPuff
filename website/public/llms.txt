@@ -17,6 +17,6 @@ Chiya Puff is a real-world networking mobile platform built in Nepal that connec
 - Designers, creatives, students, and early-career builders connecting with mentors and peers.
 
 ## Platform Details
-- **Mobile App**: iOS and Android (React Native / Expo)
+- **Mobile App**: Android (APK available now; iOS coming soon)
 - **Primary Regions**: Kathmandu, Lalitpur, Bhaktapur, Pokhara, and builders globally
 - **Canonical URL**: https://chiyapuff.com

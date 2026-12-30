@@ -103,7 +103,7 @@ const FAQS = [
   {
     question: 'Which platforms does Chiya Puff support?',
     answer:
-      'Chiya Puff runs on both Android and iOS via React Native and Expo, backed by a real-time messaging and REST API.',
+      'Chiya Puff is currently available as a direct Android APK download. iOS support via TestFlight and the App Store is planned next.',
   },
 ];
 
@@ -121,7 +121,7 @@ const STRUCTURED_DATA = {
     {
       '@type': 'SoftwareApplication',
       name: 'Chiya Puff',
-      operatingSystem: 'Android, iOS',
+      operatingSystem: 'Android',
       applicationCategory: 'SocialNetworkingApplication',
       description:
         'Discover builders nearby, send structured 45-minute Chiya Proposals, coordinate in real-time chat, and share Guff Stories.',
@@ -177,16 +177,17 @@ export default function HomePage() {
 
               <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
                 <a
-                  href="#inside-the-app"
+                  href="/base.apk"
+                  download="Chiya-Puff.apk"
                   className="inline-flex justify-center rounded-full bg-espresso px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-chai"
                 >
-                  Explore the app UI
+                  Download Android APK
                 </a>
                 <a
-                  href="#what-it-is"
+                  href="#inside-the-app"
                   className="inline-flex justify-center rounded-full border border-sand bg-white px-6 py-3 text-sm font-semibold text-ink transition-colors hover:border-espresso/40"
                 >
-                  How it works
+                  Explore the app UI
                 </a>
               </div>
 
@@ -345,16 +346,17 @@ export default function HomePage() {
               Start your next conversation over chiya.
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-white/75 sm:text-base">
-              Available for Android and iOS. Built for purposeful offline
+              Available now for Android (APK). Built for purposeful offline
               meetups, verified profiles, and real-time conversations.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
             <a
-              href="#inside-the-app"
+              href="/base.apk"
+              download="Chiya-Puff.apk"
               className="rounded-full bg-white px-6 py-3 text-sm font-semibold text-espresso transition-opacity hover:opacity-90"
             >
-              View app screens
+              Download Android APK
             </a>
             <a
               href="#faq"
@@ -379,7 +381,7 @@ export default function HomePage() {
                 problem-solvers.
               </p>
               <div className="inline-flex items-center gap-2 rounded-full border border-sand bg-white px-3 py-1 text-xs font-medium text-ink/70">
-                <span>Android &amp; iOS</span>
+                <span>Android APK</span>
                 <span className="text-sand">•</span>
                 <span>Kathmandu &amp; beyond</span>
               </div>
@@ -421,8 +423,12 @@ export default function HomePage() {
               </h3>
               <ul className="space-y-2.5 text-sm font-medium text-ink/80">
                 <li>
-                  <a href="#get-started" className="transition-colors hover:text-chai">
-                    Get the app
+                  <a
+                    href="/base.apk"
+                    download="Chiya-Puff.apk"
+                    className="transition-colors hover:text-chai"
+                  >
+                    Get the app (APK)
                   </a>
                 </li>
                 <li>
