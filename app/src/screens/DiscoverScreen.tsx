@@ -17,7 +17,7 @@ import { Feather, Ionicons } from '@expo/vector-icons';
 import { PermissionModal } from '../components/PermissionModal';
 import { PaginationBar } from '../components/PaginationBar';
 import { EmptyState } from '../components/UI';
-import { CardListSkeleton } from '../components/Skeleton';
+import { CardListSkeleton, SkeletonBox } from '../components/Skeleton';
 import { api, resolveMediaUrl } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import { useRealtimeStore } from '../store/realtimeStore';
@@ -400,12 +400,40 @@ export function DiscoverScreen({
       {!q.trim() && (synergyLoading || synergyMatches.length > 0) ? (
         <View style={styles.synergySection}>
           <View style={styles.synergyHeaderRow}>
-            <Text style={styles.synergyTitle}>Recommended for Tea</Text>
-            <Text style={styles.synergySubtitle}>Best fit</Text>
+            <Text style={styles.synergyTitle}>Recommended</Text>
           </View>
 
           {synergyLoading ? (
-            <ActivityIndicator size="small" color={COLORS.primary} style={{ marginVertical: 16 }} />
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.synergyRow}
+            >
+              {[0, 1].map((idx) => (
+                <View key={idx} style={[styles.synergyCard, SHADOWS.sm]}>
+                  <View style={styles.synergyContentTop}>
+                    <View style={styles.synergyTop}>
+                      <SkeletonBox width={42} height={42} borderRadius={21} />
+                      <View style={{ flex: 1, gap: 6 }}>
+                        <SkeletonBox width="64%" height={14} />
+                        <SkeletonBox width="48%" height={11} />
+                      </View>
+                    </View>
+                    <View style={{ marginTop: 12 }}>
+                      <SkeletonBox width={86} height={22} borderRadius={8} />
+                    </View>
+                    <SkeletonBox width="100%" height={12} style={{ marginTop: 10 }} />
+                    <SkeletonBox width="74%" height={12} style={{ marginTop: 6 }} />
+                  </View>
+                  <SkeletonBox
+                    width="100%"
+                    height={40}
+                    borderRadius={10}
+                    style={{ marginTop: 16 }}
+                  />
+                </View>
+              ))}
+            </ScrollView>
           ) : (
             <ScrollView
               horizontal
