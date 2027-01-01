@@ -17,14 +17,14 @@ interface ShowcaseItem {
 const SHOWCASE_ITEMS: ShowcaseItem[] = [
   {
     id: 'discover',
-    label: 'Discover people',
-    title: 'Find builders nearby without guesswork',
+    label: 'Discover & Circles',
+    title: 'Transparent matching and small-group Tea Circles',
     summary:
-      'Filter by city, skills, startup interests, or approximate distance. Live presence badges show who is active right now, while exact coordinates stay private.',
+      'Rule-based matching connects you with builders by complementary skills, shared interests, goals, and approximate area. Every suggestion explains why it appears, and Tea Circles host 4–8 person topic meetups with RSVP and waitlists.',
     points: [
-      'Search by profession, skill tags, or industry topics',
-      'Optional Nearby filter using approximate area (~1.1 km)',
-      'Follow builders directly or send a Tea Proposal in one tap',
+      'Rule-based recommendations with clear reasons and one-tap dismiss or hide',
+      'Optional Nearby filter using approximate area (~1.1 km), never home coordinates',
+      'Join or host Tea Circles (4–8 people) with RSVP, waitlist, and host profiles',
     ],
     screenshot: '/screenshots/discover-cards.png',
     icon: <Compass className="h-4 w-4" />,
@@ -36,9 +36,9 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     summary:
       'Replace awkward cold DMs with a clear agenda: propose a topic, pick a time and duration, and pin a public cafe or coworking space on the map.',
     points: [
-      'Track Received and Sent proposals with clear status transitions',
-      'Attach GPS map pins or Google Maps links for public venues',
-      'Both participants confirm attendance and save to their calendar',
+      'Track Received and Sent proposals with clear status transitions and daily limits',
+      'Direct chat opens only after acceptance, with trusted-contact safety sharing',
+      'Both participants confirm attendance, save to calendar, and leave private feedback',
     ],
     screenshot: '/screenshots/proposals-received.png',
     secondaryScreenshot: '/screenshots/proposals-sent.png',
@@ -46,28 +46,28 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
   },
   {
     id: 'feed',
-    label: 'Stories & Ideas',
-    title: 'Document what came out of the meetup',
+    label: 'Opportunity Feed',
+    title: 'Five focused categories for builders, not endless scrolling',
     summary:
-      'After meeting over tea, publish a Tea Story with photos, key takeaways, and collaboration outcomes—or post a real-world problem to find co-builders.',
+      'Publish Problems, Building Now updates, Collaboration asks, Tea Stories, and Discussions—each with purpose-built actions and post-level Creator Analytics.',
     points: [
-      'Switch between Latest community posts and people you follow',
-      'Attach photos, full story notes, and collaboration outcomes',
-      'Real-time likes, dislikes, editing, and direct profile links',
+      'Filter by Problems, Building Now, Collaboration, Tea Stories, or Discussions',
+      'Offer help, express interest, reply, or propose a cup of tea directly from a card',
+      'Track impressions, unique reach, engagement rate, and meetup attribution',
     ],
     screenshot: '/screenshots/feed-stories.png',
     icon: <Newspaper className="h-4 w-4" />,
   },
   {
     id: 'profile',
-    label: 'Member Profiles',
-    title: 'Your real-world track record, not vanity metrics',
+    label: 'Profiles & Analytics',
+    title: 'Evidence-based reputation, Build Rooms, and Impact Analytics',
     summary:
-      'Profiles highlight completed Guffs, verified identity, skills, interests, and direct messaging—built to help two strangers know why they should meet.',
+      'Profiles highlight verifiable meetups kept, help confirmed, and projects shipped—alongside Build Together rooms, privacy-safe profile view insights, and Creator & Real-World Impact Analytics.',
     points: [
-      'Completed Guffs count, Followers, and Following lists',
-      'Direct real-time chat with read receipts, reactions, and media sharing',
-      'Granular privacy controls and notification preferences',
+      'Evidence-based reputation from completed meetups, confirmed help, and shipped rooms',
+      'Invite-only Build Together rooms with member roles, goals, tasks, and updates',
+      'Creator & Real-World Impact Analytics tracking impressions, unique reach, and proposal-to-meetup conversions',
     ],
     screenshot: '/screenshots/profile-screen.png',
     icon: <User className="h-4 w-4" />,

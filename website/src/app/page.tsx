@@ -33,30 +33,30 @@ function ChiyaLogo() {
 const WORKFLOW_STEPS = [
   {
     step: '1',
-    title: 'Discover people worth meeting',
+    title: 'Discover people with transparent matching',
     description:
-      'Browse founders, engineers, designers, and operators by skills, startup interests, or approximate neighborhood—never exposing exact home coordinates.',
+      'Find founders, engineers, and designers matched by complementary skills, shared interests, goals, and approximate area—every suggestion explains why it appears, and you can dismiss or hide anytime.',
     icon: <Users className="h-5 w-5 text-chai" />,
   },
   {
     step: '2',
-    title: 'Send a Tea Proposal',
+    title: 'Send a Tea Proposal & meet safely',
     description:
-      'Propose a clear conversation topic, time, duration, and public cafe or coworking spot with an optional map pin so both sides know what to expect.',
+      'Propose a clear purpose, suggested times, and a public cafe or coworking spot. Chat opens after acceptance, with trusted-contact safety sharing, private post-meetup feedback, and Tea Circles for 4–8 person group meetups.',
     icon: <MapPin className="h-5 w-5 text-chai" />,
   },
   {
     step: '3',
-    title: 'Meet offline & confirm',
+    title: 'Collaborate in Build Together rooms',
     description:
-      'Add confirmed meetups directly to your device calendar, coordinate in real-time chat, and confirm attendance after your cup of tea.',
+      'Turn a solved problem or completed meetup into an invite-only Build Together room with member roles, shared goals, tasks, progress updates, and real-world reputation backed by verifiable actions.',
     icon: <Coffee className="h-5 w-5 text-chai" />,
   },
   {
     step: '4',
-    title: 'Share stories & solve problems',
+    title: 'Share & measure real-world impact',
     description:
-      'Publish a Tea Story with photos and takeaways from your conversation, or post a Problem of the Day to invite collaborators.',
+      'Post across five opportunity categories—Problems, Building Now, Collaboration, Tea Stories, and Discussions—and track impressions, unique reach, and real-world meetup conversions in Creator Analytics.',
     icon: <Lightbulb className="h-5 w-5 text-chai" />,
   },
 ];
@@ -83,7 +83,7 @@ const FAQS = [
   {
     question: 'What is Cup of Tea?',
     answer:
-      'Cup of Tea is a real-world networking and collaboration app that helps founders, software engineers, designers, and problem-solvers meet face-to-face over 45-minute coffee or chiya conversations.',
+      'Cup of Tea is a real-world networking and collaboration platform that helps founders, software engineers, designers, and problem-solvers meet face-to-face over coffee or tea, form Build Together rooms, and join small-group Tea Circles.',
   },
   {
     question: 'Is Cup of Tea a dating app?',
@@ -116,7 +116,7 @@ const STRUCTURED_DATA = {
       url: siteUrl,
       logo: `${siteUrl}/logo.png`,
       description:
-        'A real-world networking platform connecting founders, engineers, and builders over meaningful coffee and chiya meetups.',
+        'A real-world networking and collaboration platform connecting founders, engineers, and builders over meaningful coffee and tea meetups, Build Together rooms, and Tea Circles.',
     },
     {
       '@type': 'SoftwareApplication',
