@@ -362,11 +362,17 @@ function defaultTomorrowDate(): string {
   return formatDateInput(d);
 }
 
-function defaultNextTimeString(): string {
+function defaultNextTime12h(): { time: string; period: 'AM' | 'PM' } {
   const d = new Date(Date.now() + 60 * 60 * 1000);
   const mins = d.getMinutes() < 30 ? 30 : 0;
   if (mins === 0) d.setHours(d.getHours() + 1);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+  const h24 = d.getHours();
+  const period: 'AM' | 'PM' = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return {
+    time: `${h12}:${String(mins).padStart(2, '0')}`,
+    period,
+  };
 }
 
 export function CreateProposalScreen({
@@ -403,8 +409,10 @@ export function CreateProposalScreen({
   const [agenda, setAgenda] = useState('');
   const [selectedDayPreset, setSelectedDayPreset] = useState<number>(1);
   const [customDate, setCustomDate] = useState(defaultTomorrowDate);
+  const initialTime = defaultNextTime12h();
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>('Custom');
-  const [customTime, setCustomTime] = useState(defaultNextTimeString);
+  const [customTime, setCustomTime] = useState(initialTime.time);
+  const [amPm, setAmPm] = useState<'AM' | 'PM'>(initialTime.period);
   const [durationMinutes, setDurationMinutes] = useState<number>(45);
   const [customDurationMode, setCustomDurationMode] = useState(false);
   const [customDurationText, setCustomDurationText] = useState('45');
@@ -432,42 +440,57 @@ export function CreateProposalScreen({
   };
 
   const getAmPm = (): 'AM' | 'PM' => {
-    const baseStr = selectedTimeSlot === 'Custom' ? customTime.trim() : selectedTimeSlot;
-    const h = Number(baseStr.split(':')[0] || 0);
-    return h >= 12 ? 'PM' : 'AM';
+    if (selectedTimeSlot !== 'Custom') {
+      const h = Number(selectedTimeSlot.split(':')[0] || 0);
+      return h >= 12 ? 'PM' : 'AM';
+    }
+    return amPm;
   };
 
   const toggleAmPm = (period: 'AM' | 'PM') => {
-    const baseStr = selectedTimeSlot === 'Custom' ? customTime.trim() : selectedTimeSlot;
-    const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(baseStr);
-    if (!match) return;
-    let h = Number(match[1]);
-    const m = match[2];
-    if (period === 'AM' && h >= 12) h -= 12;
-    if (period === 'PM' && h < 12) h += 12;
     setSelectedTimeSlot('Custom');
-    setCustomTime(`${String(h).padStart(2, '0')}:${m}`);
+    setAmPm(period);
+  };
+
+  const parseTo24h = (timeStr: string, period: 'AM' | 'PM'): { h: number; m: number } | null => {
+    const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(timeStr.trim());
+    if (!match) return null;
+    let h = Number(match[1]);
+    const m = Number(match[2]);
+    if (h <= 12) {
+      if (period === 'AM' && h === 12) h = 0;
+      else if (period === 'PM' && h < 12) h += 12;
+    }
+    return { h, m };
   };
 
   const shiftTimeBy = (deltaMinutes: number) => {
-    const baseStr = selectedTimeSlot === 'Custom' ? customTime.trim() : selectedTimeSlot;
-    const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(baseStr);
-    const total = match
-      ? Number(match[1]) * 60 + Number(match[2]) + deltaMinutes
-      : 16 * 60 + deltaMinutes;
+    const current =
+      selectedTimeSlot === 'Custom'
+        ? parseTo24h(customTime, amPm)
+        : parseTo24h(selectedTimeSlot, Number(selectedTimeSlot.split(':')[0] || 0) >= 12 ? 'PM' : 'AM');
+    const total = current ? current.h * 60 + current.m + deltaMinutes : 16 * 60 + deltaMinutes;
     const wrapped = ((total % 1440) + 1440) % 1440;
-    const hh = String(Math.floor(wrapped / 60)).padStart(2, '0');
+    const h24 = Math.floor(wrapped / 60);
     const mm = String(wrapped % 60).padStart(2, '0');
+    const nextPeriod: 'AM' | 'PM' = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
     setSelectedTimeSlot('Custom');
-    setCustomTime(`${hh}:${mm}`);
+    setCustomTime(`${h12}:${mm}`);
+    setAmPm(nextPeriod);
   };
 
   const resolveProposedDate = (): Date | null => {
-    const timeStr = selectedTimeSlot === 'Custom' ? customTime.trim() : selectedTimeSlot;
-    const timeMatch = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(timeStr);
-    if (!timeMatch) return null;
-    const hours = Number(timeMatch[1]);
-    const minutes = Number(timeMatch[2]);
+    const parsed =
+      selectedTimeSlot === 'Custom'
+        ? parseTo24h(customTime, amPm)
+        : (() => {
+            const parts = selectedTimeSlot.split(':');
+            return { h: Number(parts[0]), m: Number(parts[1]) };
+          })();
+    if (!parsed) return null;
+    const hours = parsed.h;
+    const minutes = parsed.m;
 
     let target: Date;
     if (selectedDayPreset >= 0) {
@@ -663,7 +686,14 @@ export function CreateProposalScreen({
                 key={slot.value}
                 onPress={() => {
                   setSelectedTimeSlot(slot.value);
-                  if (slot.value !== 'Custom') setCustomTime(slot.value);
+                  if (slot.value !== 'Custom') {
+                    const [hStr, mStr] = slot.value.split(':');
+                    const h24 = Number(hStr);
+                    const nextPeriod: 'AM' | 'PM' = h24 >= 12 ? 'PM' : 'AM';
+                    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+                    setCustomTime(`${h12}:${mStr}`);
+                    setAmPm(nextPeriod);
+                  }
                 }}
                 style={[styles.presetChip, active && styles.presetChipActive]}
               >
@@ -706,10 +736,10 @@ export function CreateProposalScreen({
               })}
             </View>
             <Input
-              label="Custom Time (24h HH:MM)"
+              label="Time (12h HH:MM)"
               value={customTime}
               onChangeText={setCustomTime}
-              placeholder="16:30"
+              placeholder="4:30"
             />
           </View>
         ) : null}

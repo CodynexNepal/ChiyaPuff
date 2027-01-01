@@ -6,6 +6,7 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -15,7 +16,7 @@ import { Button, EmptyState, Input } from '../components/UI';
 import { CardListSkeleton } from '../components/Skeleton';
 import { api } from '../services/api';
 import { useAuthStore } from '../store/authStore';
-import { COLORS, FONTS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { COLORS, FONTS, SHADOWS, SPACING, TYPOGRAPHY } from '../theme/tokens';
 
 interface BuildRoomItem {
   id: string;
@@ -32,13 +33,18 @@ interface BuildRoomItem {
   tasks: Array<{ id: string; title: string; isDone: boolean }>;
   updates: Array<{
     id: string;
+    authorId?: string;
     content: string;
     createdAt: string;
-    author: { profile?: { fullName?: string } | null };
+    author: { id?: string; profile?: { fullName?: string } | null };
   }>;
 }
 
-export function RoomsScreen() {
+export function RoomsScreen({
+  navigation,
+}: {
+  navigation?: { navigate: (s: string, p?: Record<string, unknown>) => void };
+}) {
   const me = useAuthStore((s) => s.user);
   const [rooms, setRooms] = useState<BuildRoomItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,6 +56,21 @@ export function RoomsScreen() {
   const [taskDrafts, setTaskDrafts] = useState<Record<string, string>>({});
   const [updateDrafts, setUpdateDrafts] = useState<Record<string, string>>({});
   const [errorModal, setErrorModal] = useState<string | null>(null);
+  const [inviteRoom, setInviteRoom] = useState<BuildRoomItem | null>(null);
+  const [candidates, setCandidates] = useState<
+    Array<{ id: string; fullName: string; profession?: string | null }>
+  >([]);
+  const [inviteSearch, setInviteSearch] = useState('');
+  const [invitingUserId, setInvitingUserId] = useState<string | null>(null);
+
+  const openMemberProfile = (targetId?: string) => {
+    if (!navigation || !targetId) return;
+    if (targetId === me?.id) {
+      navigation.navigate('Main', { screen: 'Profile' });
+    } else {
+      navigation.navigate('UserProfile', { userId: targetId });
+    }
+  };
 
   const loadRooms = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -84,11 +105,13 @@ export function RoomsScreen() {
       await loadRooms(true);
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
+      const apiMsg = (err as { response?: { data?: { error?: { message?: string } } } })
+        ?.response?.data?.error?.message;
       setCreateOpen(false);
       setErrorModal(
         status === 404
-          ? 'Build Together Rooms are not live on the server yet. Deploy the updated backend and run migrations first.'
-          : 'Could not create room right now. Please try again.',
+          ? 'Build Together Rooms are not live on the server yet. Deploy the updated backend first.'
+          : apiMsg || `Could not create room right now${status ? ` (${status})` : ''}. Please try again.`,
       );
     } finally {
       setSaving(false);
@@ -143,6 +166,54 @@ export function RoomsScreen() {
     }
   };
 
+  const openInviteModal = async (room: BuildRoomItem) => {
+    setInviteRoom(room);
+    setInviteSearch('');
+    try {
+      const res = await api.get('/discover', { params: { limit: 25 } });
+      const raw = res.data?.data;
+      const list = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : [];
+      const existingIds = new Set(room.members.map((m) => m.userId));
+      setCandidates(
+        list
+          .filter((u: { id: string }) => !existingIds.has(u.id))
+          .map((u: { id: string; fullName?: string; profession?: string | null }) => ({
+            id: u.id,
+            fullName: u.fullName || 'Member',
+            profession: u.profession ?? null,
+          })),
+      );
+    } catch {
+      setCandidates([]);
+    }
+  };
+
+  const inviteMember = async (userId: string) => {
+    if (!inviteRoom || invitingUserId) return;
+    setInvitingUserId(userId);
+    try {
+      await api.post(`/rooms/${inviteRoom.id}/members`, {
+        userId,
+        roleLabel: 'Builder',
+      });
+      setCandidates((prev) => prev.filter((c) => c.id !== userId));
+      await loadRooms(true);
+    } catch {
+      setErrorModal('Could not invite member right now.');
+    } finally {
+      setInvitingUserId(null);
+    }
+  };
+
+  const leaveOrRemoveMember = async (roomId: string, memberId: string) => {
+    try {
+      await api.delete(`/rooms/${roomId}/members/${memberId}`);
+      await loadRooms(true);
+    } catch {
+      setErrorModal('Could not update room membership right now.');
+    }
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
@@ -150,18 +221,7 @@ export function RoomsScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.kicker}>EXECUTION</Text>
             <Text style={styles.pageTitle}>Build Together Rooms</Text>
-            <CustomModal
-        visible={errorModal !== null}
-        title="Unable to complete action"
-        message={errorModal || ''}
-        icon="alert-circle-outline"
-        destructive
-        confirmText="Okay"
-        cancelText={null}
-        onConfirm={() => setErrorModal(null)}
-        onClose={() => setErrorModal(null)}
-      />
-    </View>
+          </View>
           <TouchableOpacity
             onPress={() => setCreateOpen(true)}
             style={styles.newBtn}
@@ -170,30 +230,8 @@ export function RoomsScreen() {
             <Ionicons name="add" size={16} color={COLORS.surface} />
             <Text style={styles.newBtnText}>New Room</Text>
           </TouchableOpacity>
-          <CustomModal
-        visible={errorModal !== null}
-        title="Unable to complete action"
-        message={errorModal || ''}
-        icon="alert-circle-outline"
-        destructive
-        confirmText="Okay"
-        cancelText={null}
-        onConfirm={() => setErrorModal(null)}
-        onClose={() => setErrorModal(null)}
-      />
-    </View>
-        <CustomModal
-        visible={errorModal !== null}
-        title="Unable to complete action"
-        message={errorModal || ''}
-        icon="alert-circle-outline"
-        destructive
-        confirmText="Okay"
-        cancelText={null}
-        onConfirm={() => setErrorModal(null)}
-        onClose={() => setErrorModal(null)}
-      />
-    </View>
+        </View>
+      </View>
 
       <FlatList
         data={rooms}
@@ -204,18 +242,7 @@ export function RoomsScreen() {
           loading ? (
             <View style={styles.centered}>
               <CardListSkeleton count={2} />
-              <CustomModal
-        visible={errorModal !== null}
-        title="Unable to complete action"
-        message={errorModal || ''}
-        icon="alert-circle-outline"
-        destructive
-        confirmText="Okay"
-        cancelText={null}
-        onConfirm={() => setErrorModal(null)}
-        onClose={() => setErrorModal(null)}
-      />
-    </View>
+            </View>
           ) : (
             <View style={styles.centered}>
               <EmptyState
@@ -223,18 +250,7 @@ export function RoomsScreen() {
                 title="No Build Together rooms yet"
                 subtitle="Start a room after a Tea meetup to track goals, tasks, and shipped updates."
               />
-              <CustomModal
-        visible={errorModal !== null}
-        title="Unable to complete action"
-        message={errorModal || ''}
-        icon="alert-circle-outline"
-        destructive
-        confirmText="Okay"
-        cancelText={null}
-        onConfirm={() => setErrorModal(null)}
-        onClose={() => setErrorModal(null)}
-      />
-    </View>
+            </View>
           )
         }
         renderItem={({ item }) => {
@@ -262,40 +278,53 @@ export function RoomsScreen() {
                   >
                     {item.status}
                   </Text>
-                  <CustomModal
-        visible={errorModal !== null}
-        title="Unable to complete action"
-        message={errorModal || ''}
-        icon="alert-circle-outline"
-        destructive
-        confirmText="Okay"
-        cancelText={null}
-        onConfirm={() => setErrorModal(null)}
-        onClose={() => setErrorModal(null)}
-      />
-    </View>
-                <CustomModal
-        visible={errorModal !== null}
-        title="Unable to complete action"
-        message={errorModal || ''}
-        icon="alert-circle-outline"
-        destructive
-        confirmText="Okay"
-        cancelText={null}
-        onConfirm={() => setErrorModal(null)}
-        onClose={() => setErrorModal(null)}
-      />
-    </View>
+                </View>
+              </View>
 
               <Text style={styles.goalText}>{item.goal}</Text>
 
-              <Text style={styles.sectionLabel}>
-                Members ({item.members.length}):{' '}
-                {item.members.map((m) => m.user?.profile?.fullName || 'Member').join(', ')}
-              </Text>
+              <View style={styles.membersWrap}>
+                {item.members.map((m) => (
+                  <TouchableOpacity
+                    key={m.userId}
+                    activeOpacity={0.75}
+                    onPress={() => openMemberProfile(m.userId)}
+                    style={styles.memberChip}
+                  >
+                    <Text style={styles.memberChipText}>
+                      {m.user?.profile?.fullName || 'Member'}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+                {isOwner ? (
+                  <TouchableOpacity
+                    onPress={() => void openInviteModal(item)}
+                    style={styles.inviteChip}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="person-add-outline" size={13} color={COLORS.surface} />
+                    <Text style={styles.inviteChipText}>Invite</Text>
+                  </TouchableOpacity>
+                ) : me?.id ? (
+                  <TouchableOpacity
+                    onPress={() => void leaveOrRemoveMember(item.id, me.id)}
+                    style={styles.leaveChip}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.leaveChipText}>Leave</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
 
-              <View style={styles.tasksBox}>
-                <Text style={styles.subHeading}>Tasks</Text>
+              <View style={styles.sectionBox}>
+                <View style={styles.subHeaderRow}>
+                  <Text style={styles.subHeading}>Tasks</Text>
+                  {item.tasks.length > 0 ? (
+                    <Text style={styles.progressText}>
+                      {item.tasks.filter((t) => t.isDone).length}/{item.tasks.length} done
+                    </Text>
+                  ) : null}
+                </View>
                 {item.tasks.map((task) => (
                   <TouchableOpacity
                     key={task.id}
@@ -313,134 +342,67 @@ export function RoomsScreen() {
                   </TouchableOpacity>
                 ))}
                 <View style={styles.inlineAdd}>
-                  <View style={{ flex: 1 }}>
-                    <Input
-                      label=""
-                      value={taskDrafts[item.id] || ''}
-                      onChangeText={(t) => setTaskDrafts((p) => ({ ...p, [item.id]: t }))}
-                      placeholder="Add a task"
-                    />
-                    <CustomModal
-        visible={errorModal !== null}
-        title="Unable to complete action"
-        message={errorModal || ''}
-        icon="alert-circle-outline"
-        destructive
-        confirmText="Okay"
-        cancelText={null}
-        onConfirm={() => setErrorModal(null)}
-        onClose={() => setErrorModal(null)}
-      />
-    </View>
+                  <TextInput
+                    value={taskDrafts[item.id] || ''}
+                    onChangeText={(t) => setTaskDrafts((p) => ({ ...p, [item.id]: t }))}
+                    placeholder="Add a task"
+                    placeholderTextColor={COLORS.textSecondary}
+                    style={styles.inlineInput}
+                    returnKeyType="done"
+                    onSubmitEditing={() => void addTask(item.id)}
+                  />
                   <Button
                     title="Add"
                     variant="soft"
                     onPress={() => void addTask(item.id)}
                     style={styles.inlineBtn}
                   />
-                  <CustomModal
-        visible={errorModal !== null}
-        title="Unable to complete action"
-        message={errorModal || ''}
-        icon="alert-circle-outline"
-        destructive
-        confirmText="Okay"
-        cancelText={null}
-        onConfirm={() => setErrorModal(null)}
-        onClose={() => setErrorModal(null)}
-      />
-    </View>
-                <CustomModal
-        visible={errorModal !== null}
-        title="Unable to complete action"
-        message={errorModal || ''}
-        icon="alert-circle-outline"
-        destructive
-        confirmText="Okay"
-        cancelText={null}
-        onConfirm={() => setErrorModal(null)}
-        onClose={() => setErrorModal(null)}
-      />
-    </View>
+                </View>
+              </View>
 
-              <View style={styles.updatesBox}>
+              <View style={styles.sectionBox}>
                 <Text style={styles.subHeading}>Updates</Text>
                 {item.updates.slice(0, 3).map((u) => (
-                  <Text key={u.id} style={styles.updateLine}>
-                    • {u.author?.profile?.fullName || 'Member'}: {u.content}
-                  </Text>
+                  <View key={u.id} style={styles.updateRow}>
+                    <TouchableOpacity
+                      activeOpacity={0.75}
+                      onPress={() => openMemberProfile(u.author?.id || u.authorId)}
+                    >
+                      <Text style={styles.updateAuthor}>
+                        {u.author?.profile?.fullName || 'Member'}
+                      </Text>
+                    </TouchableOpacity>
+                    <Text style={styles.updateLine}>{u.content}</Text>
+                  </View>
                 ))}
                 <View style={styles.inlineAdd}>
-                  <View style={{ flex: 1 }}>
-                    <Input
-                      label=""
-                      value={updateDrafts[item.id] || ''}
-                      onChangeText={(t) => setUpdateDrafts((p) => ({ ...p, [item.id]: t }))}
-                      placeholder="Share a progress update"
-                    />
-                    <CustomModal
-        visible={errorModal !== null}
-        title="Unable to complete action"
-        message={errorModal || ''}
-        icon="alert-circle-outline"
-        destructive
-        confirmText="Okay"
-        cancelText={null}
-        onConfirm={() => setErrorModal(null)}
-        onClose={() => setErrorModal(null)}
-      />
-    </View>
+                  <TextInput
+                    value={updateDrafts[item.id] || ''}
+                    onChangeText={(t) => setUpdateDrafts((p) => ({ ...p, [item.id]: t }))}
+                    placeholder="Share a progress update"
+                    placeholderTextColor={COLORS.textSecondary}
+                    style={styles.inlineInput}
+                    returnKeyType="done"
+                    onSubmitEditing={() => void addUpdate(item.id)}
+                  />
                   <Button
                     title="Post"
                     variant="outline"
                     onPress={() => void addUpdate(item.id)}
                     style={styles.inlineBtn}
                   />
-                  <CustomModal
-        visible={errorModal !== null}
-        title="Unable to complete action"
-        message={errorModal || ''}
-        icon="alert-circle-outline"
-        destructive
-        confirmText="Okay"
-        cancelText={null}
-        onConfirm={() => setErrorModal(null)}
-        onClose={() => setErrorModal(null)}
-      />
-    </View>
-                <CustomModal
-        visible={errorModal !== null}
-        title="Unable to complete action"
-        message={errorModal || ''}
-        icon="alert-circle-outline"
-        destructive
-        confirmText="Okay"
-        cancelText={null}
-        onConfirm={() => setErrorModal(null)}
-        onClose={() => setErrorModal(null)}
-      />
-    </View>
+                </View>
+              </View>
 
               {isOwner && item.status === 'ACTIVE' ? (
                 <Button
                   title="Mark Project Shipped"
                   icon="rocket-outline"
                   onPress={() => void markShipped(item.id)}
-                  style={{ marginTop: 12 }}
+                  style={{ marginTop: 16 }}
                 />
               ) : null}
-              <CustomModal
-        visible={errorModal !== null}
-        title="Unable to complete action"
-        message={errorModal || ''}
-        icon="alert-circle-outline"
-        destructive
-        confirmText="Okay"
-        cancelText={null}
-        onConfirm={() => setErrorModal(null)}
-        onClose={() => setErrorModal(null)}
-      />
-    </View>
+            </View>
           );
         }}
       />
@@ -480,21 +442,65 @@ export function RoomsScreen() {
                 onPress={handleCreate}
                 style={{ flex: 1 }}
               />
-              <CustomModal
-        visible={errorModal !== null}
-        title="Unable to complete action"
-        message={errorModal || ''}
-        icon="alert-circle-outline"
-        destructive
-        confirmText="Okay"
-        cancelText={null}
-        onConfirm={() => setErrorModal(null)}
-        onClose={() => setErrorModal(null)}
-      />
-    </View>
+            </View>
           </Pressable>
         </Pressable>
       </Modal>
+
+      <Modal
+        visible={inviteRoom !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setInviteRoom(null)}
+      >
+        <Pressable style={styles.backdrop} onPress={() => setInviteRoom(null)}>
+          <Pressable style={styles.modalCard} onPress={() => undefined}>
+            <View style={styles.inviteModalHeader}>
+              <Text style={styles.modalTitle}>Invite to {inviteRoom?.title}</Text>
+              <TouchableOpacity onPress={() => setInviteRoom(null)}>
+                <Ionicons name="close" size={20} color={COLORS.dark} />
+              </TouchableOpacity>
+            </View>
+            <TextInput
+              value={inviteSearch}
+              onChangeText={setInviteSearch}
+              placeholder="Search builders by name"
+              placeholderTextColor={COLORS.textSecondary}
+              style={[styles.inlineInput, { flex: 0, marginBottom: 10 }]}
+            />
+            <FlatList
+              data={candidates.filter((c) =>
+                c.fullName.toLowerCase().includes(inviteSearch.trim().toLowerCase()),
+              )}
+              keyExtractor={(c) => c.id}
+              style={{ maxHeight: 280 }}
+              ListEmptyComponent={
+                <Text style={styles.emptyCandidatesText}>
+                  No available members to invite right now.
+                </Text>
+              }
+              renderItem={({ item: person }) => (
+                <View style={styles.candidateRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.candidateName}>{person.fullName}</Text>
+                    {person.profession ? (
+                      <Text style={styles.candidateMeta}>{person.profession}</Text>
+                    ) : null}
+                  </View>
+                  <Button
+                    title="Invite"
+                    variant="soft"
+                    loading={invitingUserId === person.id}
+                    onPress={() => void inviteMember(person.id)}
+                    style={styles.candidateBtn}
+                  />
+                </View>
+              )}
+            />
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       <CustomModal
         visible={errorModal !== null}
         title="Unable to complete action"
@@ -556,17 +562,123 @@ const styles = StyleSheet.create({
   roomTitle: { ...TYPOGRAPHY.h3, color: COLORS.dark, flex: 1 },
   statusPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
   statusText: { fontFamily: FONTS.sansBold, fontSize: 10.5 },
-  goalText: { ...TYPOGRAPHY.body, color: COLORS.dark, marginTop: 8 },
-  sectionLabel: { ...TYPOGRAPHY.caption, color: COLORS.textSecondary, marginTop: 8 },
-  tasksBox: { marginTop: 14 },
-  updatesBox: { marginTop: 12 },
+  goalText: { ...TYPOGRAPHY.body, color: COLORS.dark, marginTop: 8, lineHeight: 21 },
+  membersWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 12,
+  },
+  memberChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  memberChipText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 12,
+    color: COLORS.primary,
+  },
+  inviteChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: COLORS.primary,
+  },
+  inviteChipText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 12,
+    color: COLORS.surface,
+  },
+  leaveChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: COLORS.errorSoft,
+  },
+  leaveChipText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 12,
+    color: COLORS.error,
+  },
+  inviteModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  emptyCandidatesText: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    paddingVertical: 20,
+  },
+  candidateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.surfaceMuted,
+  },
+  candidateName: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 14,
+    color: COLORS.dark,
+  },
+  candidateMeta: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 12,
+    color: COLORS.textSecondary,
+  },
+  candidateBtn: {
+    minHeight: 34,
+    paddingHorizontal: 12,
+  },
+  sectionBox: {
+    marginTop: 16,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.surfaceMuted,
+  },
+  subHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
   subHeading: { fontFamily: FONTS.sansSemiBold, fontSize: 13, color: COLORS.dark, marginBottom: 6 },
-  taskRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
+  progressText: { fontFamily: FONTS.sansMedium, fontSize: 12, color: COLORS.textSecondary },
+  taskRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5 },
   taskText: { ...TYPOGRAPHY.body, color: COLORS.dark, flex: 1 },
   taskDone: { textDecorationLine: 'line-through', color: COLORS.textSecondary },
-  updateLine: { ...TYPOGRAPHY.caption, color: COLORS.dark, marginBottom: 4 },
-  inlineAdd: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
-  inlineBtn: { minHeight: 42, paddingHorizontal: 14 },
+  updateRow: {
+    backgroundColor: COLORS.background,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 6,
+  },
+  updateAuthor: { fontFamily: FONTS.sansSemiBold, fontSize: 12, color: COLORS.primary, marginBottom: 2 },
+  updateLine: { ...TYPOGRAPHY.caption, color: COLORS.textSecondary, lineHeight: 18 },
+  inlineAdd: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
+  inlineInput: {
+    flex: 1,
+    height: 42,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.background,
+    paddingHorizontal: 12,
+    fontFamily: FONTS.sansRegular,
+    fontSize: 14,
+    color: COLORS.dark,
+  },
+  inlineBtn: { height: 42, minHeight: 42, paddingHorizontal: 16 },
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(16,16,16,0.48)',

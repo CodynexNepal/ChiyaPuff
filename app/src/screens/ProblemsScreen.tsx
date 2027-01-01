@@ -312,7 +312,7 @@ export function ProblemsScreen({
                   activeOpacity={0.75}
                   onPress={() => {
                     if (item.authorId === user?.id) {
-                      navigation.navigate('Profile');
+                      navigation.navigate('Main', { screen: 'Profile' });
                     } else {
                       navigation.navigate('UserProfile', { userId: item.authorId });
                     }
@@ -443,8 +443,11 @@ export function ProblemsScreen({
         title={commentsTarget?.title || ''}
         onClose={() => setCommentsTarget(null)}
         onPressAuthor={(authorId) => {
-          if (authorId === user?.id) navigation.navigate('Profile');
-          else navigation.navigate('UserProfile', { userId: authorId });
+          if (authorId === user?.id) {
+            navigation.navigate('Main', { screen: 'Profile' });
+          } else {
+            navigation.navigate('UserProfile', { userId: authorId });
+          }
         }}
         onCommentAdded={(targetId) => {
           setProblems((curr) =>

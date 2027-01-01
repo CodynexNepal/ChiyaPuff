@@ -231,8 +231,8 @@ export class MeetupsService {
       });
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      const feedback = await tx.meetupFeedback.upsert({
+    const feedback = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.meetupFeedback.upsert({
         where: { meetupId_reviewerId: { meetupId: id, reviewerId: userId } },
         create: {
           meetupId: id,
@@ -269,14 +269,26 @@ export class MeetupsService {
             userId: other.userId,
             actorId: userId,
             type: ReputationEventType.HELP_CONFIRMED,
-            evidence: `Rated worthwhile Chiya meetup: "${meetup.title}"`,
+            evidence: `Rated worthwhile Tea meetup: "${meetup.title}"`,
             sourceId: id,
           },
           update: {},
         });
       }
 
-      return feedback;
+      return saved;
     });
+
+    if (dto.worthwhile && !dto.noShow) {
+      await this.notifications.createNotification({
+        userId: other.userId,
+        type: NotificationType.MEETUP_CONFIRMED,
+        title: 'Worthwhile Tea Meetup',
+        body: `Your meetup "${meetup.title}" was rated worthwhile.`,
+        data: { meetupId: id },
+      });
+    }
+
+    return feedback;
   }
 }

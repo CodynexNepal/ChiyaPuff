@@ -13,11 +13,12 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { BuildRoomRole, BuildRoomStatus, ReputationEventType } from '@prisma/client';
+import { BuildRoomRole, BuildRoomStatus, NotificationType, ReputationEventType } from '@prisma/client';
 import { IsArray, IsBoolean, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PrismaService } from '../../database/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 export class CreateRoomDto {
   @IsString()
@@ -82,7 +83,10 @@ export class CreateRoomUpdateDto {
 @UseGuards(JwtAuthGuard)
 @Controller('rooms')
 export class RoomsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   @Post()
   async create(@CurrentUser() user: AuthUser, @Body() dto: CreateRoomDto) {
@@ -153,7 +157,10 @@ export class RoomsController {
     if (requester.role !== BuildRoomRole.OWNER) {
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Only the room owner can invite members' });
     }
-    return this.prisma.buildRoomMember.upsert({
+    const room = await this.prisma.buildRoom.findUnique({ where: { id } });
+    if (!room) throw new NotFoundException({ code: 'ROOM_NOT_FOUND', message: 'Build Room not found' });
+
+    const member = await this.prisma.buildRoomMember.upsert({
       where: { roomId_userId: { roomId: id, userId: dto.userId } },
       create: {
         roomId: id,
@@ -163,6 +170,18 @@ export class RoomsController {
       },
       update: { roleLabel: dto.roleLabel?.trim() || 'Builder' },
     });
+
+    if (dto.userId !== user.id) {
+      await this.notifications.createNotification({
+        userId: dto.userId,
+        type: NotificationType.PROBLEM_ACTIVITY,
+        title: 'Build Room Invitation',
+        body: `You were invited to join "${room.title}" in Build Together.`,
+        data: { roomId: id },
+      });
+    }
+
+    return member;
   }
 
   @Delete(':id/members/:memberId')
@@ -217,10 +236,28 @@ export class RoomsController {
     @Body() dto: CreateRoomUpdateDto,
   ) {
     await this.assertMember(id, user.id);
-    return this.prisma.buildRoomUpdate.create({
+    const update = await this.prisma.buildRoomUpdate.create({
       data: { roomId: id, authorId: user.id, content: dto.content.trim() },
       include: { author: { select: { id: true, profile: { select: { fullName: true } } } } },
     });
+    const room = await this.prisma.buildRoom.findUnique({
+      where: { id },
+      include: { members: { select: { userId: true } } },
+    });
+    if (room) {
+      for (const m of room.members) {
+        if (m.userId !== user.id) {
+          await this.notifications.createNotification({
+            userId: m.userId,
+            type: NotificationType.PROBLEM_ACTIVITY,
+            title: `Update in ${room.title}`,
+            body: dto.content.trim().slice(0, 140),
+            data: { roomId: id },
+          });
+        }
+      }
+    }
+    return update;
   }
 
   @Post(':id/ship')
@@ -234,7 +271,7 @@ export class RoomsController {
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Only the room owner can mark shipped' });
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const shipped = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.buildRoom.update({
         where: { id },
         data: { status: BuildRoomStatus.SHIPPED, shippedAt: new Date() },
@@ -259,6 +296,20 @@ export class RoomsController {
       }
       return updated;
     });
+
+    for (const m of room.members) {
+      if (m.userId !== user.id) {
+        await this.notifications.createNotification({
+          userId: m.userId,
+          type: NotificationType.PROBLEM_ACTIVITY,
+          title: 'Project Shipped!',
+          body: `"${room.title}" was marked as shipped.`,
+          data: { roomId: id },
+        });
+      }
+    }
+
+    return shipped;
   }
 }
 

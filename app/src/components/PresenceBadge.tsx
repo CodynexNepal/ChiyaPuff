@@ -33,7 +33,7 @@ export function PresenceBadge({
         style={[
           styles.label,
           isMd && styles.labelMd,
-          { color: isOnline ? COLORS.success : COLORS.textSecondary },
+          { color: isOnline ? COLORS.online : COLORS.textSecondary },
         ]}
         numberOfLines={1}
       >
@@ -61,9 +61,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   pillActive: {
-    backgroundColor: COLORS.successSoft,
+    backgroundColor: COLORS.onlineSoft,
     borderWidth: 1,
-    borderColor: 'rgba(33, 134, 90, 0.22)',
+    borderColor: 'rgba(16, 185, 129, 0.25)',
   },
   pillInactive: {
     backgroundColor: COLORS.background,
@@ -81,7 +81,7 @@ const styles = StyleSheet.create({
     borderRadius: 3.5,
   },
   dotActive: {
-    backgroundColor: COLORS.success,
+    backgroundColor: COLORS.online,
   },
   dotInactive: {
     backgroundColor: 'transparent',

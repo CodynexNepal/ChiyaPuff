@@ -11,11 +11,12 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { CircleRsvpStatus } from '@prisma/client';
+import { CircleRsvpStatus, NotificationType } from '@prisma/client';
 import { IsDateString, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PrismaService } from '../../database/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 export class CreateCircleDto {
   @IsString()
@@ -53,7 +54,10 @@ export class CreateCircleDto {
 @UseGuards(JwtAuthGuard)
 @Controller('circles')
 export class CirclesController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   @Post()
   async create(@CurrentUser() user: AuthUser, @Body() dto: CreateCircleDto) {
@@ -130,11 +134,23 @@ export class CirclesController {
         ? CircleRsvpStatus.CONFIRMED
         : CircleRsvpStatus.WAITLIST;
 
-    return this.prisma.chiyaCircleMember.upsert({
+    const membership = await this.prisma.chiyaCircleMember.upsert({
       where: { circleId_userId: { circleId: id, userId: user.id } },
       create: { circleId: id, userId: user.id, status: nextStatus },
       update: { status: nextStatus },
     });
+
+    if (circle.hostId !== user.id) {
+      await this.notifications.createNotification({
+        userId: circle.hostId,
+        type: NotificationType.MEETUP_CONFIRMED,
+        title: nextStatus === CircleRsvpStatus.CONFIRMED ? 'New Circle RSVP' : 'New Circle Waitlist',
+        body: `Someone ${nextStatus === CircleRsvpStatus.CONFIRMED ? 'confirmed a seat' : 'joined the waitlist'} for "${circle.title}".`,
+        data: { circleId: id },
+      });
+    }
+
+    return membership;
   }
 
   @Delete(':id/rsvp')
@@ -144,7 +160,7 @@ export class CirclesController {
     });
     if (!existing) return { cancelled: true };
 
-    await this.prisma.$transaction(async (tx) => {
+    const promoted = await this.prisma.$transaction(async (tx) => {
       await tx.chiyaCircleMember.delete({
         where: { circleId_userId: { circleId: id, userId: user.id } },
       });
@@ -158,9 +174,22 @@ export class CirclesController {
             where: { id: nextWaitlisted.id },
             data: { status: CircleRsvpStatus.CONFIRMED },
           });
+          return nextWaitlisted.userId;
         }
       }
+      return null;
     });
+
+    if (promoted) {
+      const circle = await this.prisma.chiyaCircle.findUnique({ where: { id } });
+      await this.notifications.createNotification({
+        userId: promoted,
+        type: NotificationType.MEETUP_CONFIRMED,
+        title: 'Circle Seat Confirmed',
+        body: `A seat opened up and you are confirmed for "${circle?.title || 'Tea Circle'}".`,
+        data: { circleId: id },
+      });
+    }
 
     return { cancelled: true };
   }

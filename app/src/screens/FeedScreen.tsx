@@ -404,7 +404,7 @@ export function FeedScreen({
 
   const handlePressAuthor = useCallback(
     (authorId: string) => {
-      if (authorId === me?.id) navigation.navigate('Profile');
+      if (authorId === me?.id) navigation.navigate('Main', { screen: 'Profile' });
       else navigation.navigate('UserProfile', { userId: authorId });
     },
     [me?.id, navigation],

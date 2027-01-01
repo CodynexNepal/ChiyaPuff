@@ -14,10 +14,12 @@ import { CustomModal } from '../components/CustomModal';
 import { Button, EmptyState, Input } from '../components/UI';
 import { CardListSkeleton } from '../components/Skeleton';
 import { api } from '../services/api';
+import { useAuthStore } from '../store/authStore';
 import { COLORS, FONTS, SHADOWS, SPACING, TYPOGRAPHY } from '../theme/tokens';
 
 interface CircleItem {
   id: string;
+  hostId: string;
   title: string;
   topic: string;
   area: string;
@@ -30,7 +32,12 @@ interface CircleItem {
   host?: { profile?: { fullName?: string } | null };
 }
 
-export function CirclesScreen() {
+export function CirclesScreen({
+  navigation,
+}: {
+  navigation?: { navigate: (s: string, p?: Record<string, unknown>) => void };
+}) {
+  const me = useAuthStore((s) => s.user);
   const [circles, setCircles] = useState<CircleItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -231,13 +238,32 @@ export function CirclesScreen() {
       />
     </View>
               <Text style={styles.title}>{item.title}</Text>
+              <View style={styles.hostRow}>
+                <Text style={styles.meta}>Hosted by </Text>
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    if (!navigation || !item.hostId) return;
+                    if (item.hostId === me?.id) {
+                      navigation.navigate('Main', { screen: 'Profile' });
+                    } else {
+                      navigation.navigate('UserProfile', { userId: item.hostId });
+                    }
+                  }}
+                >
+                  <Text style={styles.hostNameLink}>
+                    {item.host?.profile?.fullName || 'Member'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
               <Text style={styles.meta}>
-                Hosted by {item.host?.profile?.fullName || 'Member'} · {item.area} ·{' '}
+                {item.area} ·{' '}
                 {new Date(item.scheduledAt).toLocaleString([], {
                   month: 'short',
                   day: 'numeric',
                   hour: '2-digit',
                   minute: '2-digit',
+                  hour12: true,
                 })}
               </Text>
               <Button
@@ -394,7 +420,13 @@ const styles = StyleSheet.create({
   },
   seatsText: { fontFamily: FONTS.sansMedium, fontSize: 12, color: COLORS.textSecondary },
   title: { ...TYPOGRAPHY.h3, color: COLORS.dark, marginTop: 10 },
-  meta: { ...TYPOGRAPHY.caption, color: COLORS.textSecondary, marginTop: 4 },
+  hostRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4, flexWrap: 'wrap' },
+  hostNameLink: {
+    ...TYPOGRAPHY.caption,
+    fontFamily: FONTS.sansSemiBold,
+    color: COLORS.primary,
+  },
+  meta: { ...TYPOGRAPHY.caption, color: COLORS.textSecondary, marginTop: 2 },
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(16,16,16,0.48)',

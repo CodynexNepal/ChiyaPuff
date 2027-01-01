@@ -317,13 +317,13 @@ export function ProfileScreen({
             <View
               style={[
                 styles.presenceDot,
-                { backgroundColor: profile.isOnline ? COLORS.success : COLORS.textSecondary },
+                { backgroundColor: profile.isOnline ? COLORS.online : COLORS.textSecondary },
               ]}
             />
             <Text
               style={[
                 styles.presenceChipText,
-                { color: profile.isOnline ? COLORS.success : COLORS.textSecondary },
+                { color: profile.isOnline ? COLORS.online : COLORS.textSecondary },
               ]}
             >
               {formatPresenceText(profile.isOnline, profile.lastSeenAt)}
@@ -778,7 +778,7 @@ export function ProfileScreen({
                     onPress={() => {
                       setFollowListType(null);
                       if (item.id === me?.id) {
-                        navigation.navigate('Profile');
+                        navigation.navigate('Main', { screen: 'Profile' });
                       } else {
                         navigation.navigate('UserProfile', { userId: item.id });
                       }
@@ -831,7 +831,7 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: COLORS.success,
+    backgroundColor: COLORS.online,
     borderWidth: 2.5,
     borderColor: COLORS.surface,
   },
@@ -888,7 +888,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.pill,
   },
   presenceChipOnline: {
-    backgroundColor: COLORS.successSoft,
+    backgroundColor: COLORS.onlineSoft,
   },
   presenceChipOffline: {
     backgroundColor: COLORS.surfaceMuted,

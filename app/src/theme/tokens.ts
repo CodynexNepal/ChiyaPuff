@@ -13,6 +13,8 @@ export const COLORS = {
   border: '#E8DFD5',
   success: '#217A55',
   successSoft: '#E9F5EF',
+  online: '#10B981',
+  onlineSoft: '#ECFDF5',
   error: '#C93B3B',
   errorSoft: '#FDECEC',
 } as const;

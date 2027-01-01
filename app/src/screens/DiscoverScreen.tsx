@@ -279,51 +279,64 @@ export function DiscoverScreen({
                   onPress={() => navigation.navigate('UserProfile', { userId: match.id })}
                   style={[styles.synergyCard, SHADOWS.sm]}
                 >
-                  <View style={styles.synergyTop}>
-                    <View style={styles.synergyAvatarWrap}>
-                      {match.avatarUrl ? (
-                        <Image
-                          source={{ uri: resolveMediaUrl(match.avatarUrl) }}
-                          style={styles.synergyAvatar}
-                        />
-                      ) : (
-                        <View style={styles.synergyAvatarFallback}>
-                          <Text style={styles.synergyAvatarText}>
-                            {match.fullName
-                              .split(' ')
-                              .filter(Boolean)
-                              .map((p) => p[0])
-                              .join('')
-                              .slice(0, 2)
-                              .toUpperCase()}
-                          </Text>
-                        </View>
-                      )}
+                  <View style={styles.synergyContentTop}>
+                    <View style={styles.synergyTop}>
+                      <View style={styles.synergyAvatarWrap}>
+                        {match.avatarUrl ? (
+                          <Image
+                            source={{ uri: resolveMediaUrl(match.avatarUrl) }}
+                            style={styles.synergyAvatar}
+                          />
+                        ) : (
+                          <View style={styles.synergyAvatarFallback}>
+                            <Text style={styles.synergyAvatarText}>
+                              {match.fullName
+                                .split(' ')
+                                .filter(Boolean)
+                                .map((p) => p[0])
+                                .join('')
+                                .slice(0, 2)
+                                .toUpperCase()}
+                            </Text>
+                          </View>
+                        )}
+                        {match.isOnline ? <View style={styles.synergyOnlineDot} /> : null}
+                      </View>
+                      <View style={styles.synergyMeta}>
+                        <Text style={styles.synergyName}>
+                          {match.fullName}
+                        </Text>
+                        <Text style={styles.synergyRole}>
+                          {match.profession || 'Builder'}
+                          {match.city ? ` · ${match.city}` : ''}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        onPress={() => void dismissMatch(match.id)}
+                        hitSlop={8}
+                        style={styles.synergyDismissBtn}
+                        accessibilityLabel="Dismiss suggestion"
+                      >
+                        <Ionicons name="close" size={16} color={COLORS.textSecondary} />
+                      </TouchableOpacity>
                     </View>
-                    <View style={styles.synergyMeta}>
-                      <Text style={styles.synergyName}>
-                        {match.fullName}
-                      </Text>
-                      <Text style={styles.synergyRole}>
-                        {match.profession || 'Builder'}
-                        {match.city ? ` · ${match.city}` : ''}
-                      </Text>
-                    </View>
-                    <View style={styles.synergyBadge}>
-                      <Text style={styles.synergyBadgeText}>{match.synergyScore}%</Text>
-                    </View>
-                    <TouchableOpacity
-                      onPress={() => void dismissMatch(match.id)}
-                      hitSlop={8}
-                      accessibilityLabel="Dismiss suggestion"
-                    >
-                      <Ionicons name="close" size={16} color={COLORS.textSecondary} />
-                    </TouchableOpacity>
-                  </View>
 
-                  <Text style={styles.synergyReasonSingle}>
-                    {match.matchReasons[0] || 'Complementary skills & shared interests'}
-                  </Text>
+                    <View style={styles.synergyMatchRow}>
+                      <View style={styles.synergyBadge}>
+                        <Text style={styles.synergyBadgeText}>{match.synergyScore}% match</Text>
+                      </View>
+                      {match.isOnline ? (
+                        <View style={styles.synergyActivePill}>
+                          <View style={styles.synergyActiveDot} />
+                          <Text style={styles.synergyActiveText}>Active now</Text>
+                        </View>
+                      ) : null}
+                    </View>
+
+                    <Text style={styles.synergyReasonSingle}>
+                      {match.matchReasons[0] || 'Complementary skills & shared interests'}
+                    </Text>
+                  </View>
 
                   <TouchableOpacity
                     style={styles.synergyInviteBtn}
@@ -341,7 +354,7 @@ export function DiscoverScreen({
                       })
                     }
                   >
-                    <Text style={styles.synergyInviteText}>Invite to Chiya</Text>
+                    <Text style={styles.synergyInviteText}>Ask for Tea</Text>
                   </TouchableOpacity>
                 </TouchableOpacity>
               ))}
@@ -698,7 +711,7 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: COLORS.success,
+    backgroundColor: COLORS.online,
     borderWidth: 2,
     borderColor: COLORS.surface,
   },
@@ -838,14 +851,19 @@ const styles = StyleSheet.create({
   synergyRow: {
     gap: 12,
     paddingRight: 4,
+    alignItems: 'stretch',
   },
   synergyCard: {
-    width: 264,
+    width: 276,
     backgroundColor: COLORS.surface,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: COLORS.border,
     padding: 16,
+    justifyContent: 'space-between',
+  },
+  synergyContentTop: {
+    flexShrink: 1,
   },
   synergyTop: {
     flexDirection: 'row',
@@ -856,7 +874,18 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    overflow: 'hidden',
+    position: 'relative',
+  },
+  synergyOnlineDot: {
+    position: 'absolute',
+    right: -1,
+    bottom: -1,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: COLORS.online,
+    borderWidth: 2,
+    borderColor: COLORS.surface,
   },
   synergyAvatar: {
     width: 42,
@@ -890,31 +919,60 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginTop: 2,
   },
+  synergyDismissBtn: {
+    alignSelf: 'flex-start',
+    padding: 2,
+  },
+  synergyMatchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+  },
   synergyBadge: {
-    backgroundColor: COLORS.primarySoft,
-    paddingHorizontal: 8,
+    backgroundColor: COLORS.accentSoft,
+    paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 8,
   },
   synergyBadgeText: {
-    fontFamily: FONTS.sansBold,
-    fontSize: 12,
-    color: COLORS.primary,
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 11.5,
+    color: COLORS.accent,
+  },
+  synergyActivePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.onlineSoft,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  synergyActiveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: COLORS.online,
+  },
+  synergyActiveText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 11.5,
+    color: COLORS.online,
   },
   synergyReasonSingle: {
-    marginTop: 12,
+    marginTop: 8,
     fontFamily: FONTS.sansRegular,
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: 19,
     color: COLORS.textSecondary,
-    minHeight: 36,
   },
   synergyInviteBtn: {
-    marginTop: 14,
+    marginTop: 16,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: COLORS.primary,
-    height: 38,
+    height: 40,
     borderRadius: 10,
   },
   synergyInviteText: {
