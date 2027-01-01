@@ -14,7 +14,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { CustomModal } from '../components/CustomModal';
 import { FeedCommentsModal } from '../components/FeedCommentsModal';
-import { PaginationBar } from '../components/PaginationBar';
+import { InfiniteScrollFooter } from '../components/PaginationBar';
 import { CardListSkeleton } from '../components/Skeleton';
 import { Avatar, Button, Card, EmptyState, Input } from '../components/UI';
 import { api } from '../services/api';
@@ -63,8 +63,8 @@ export function ProblemsScreen({
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [totalItems, setTotalItems] = useState<number | undefined>(undefined);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -80,34 +80,51 @@ export function ProblemsScreen({
   const problemsVersion = useRealtimeStore((s) => s.versions.problems);
 
   const loadProblems = useCallback(
-    async (isRefresh = false) => {
-      if (isRefresh) setRefreshing(true);
+    async (isRefresh = false, nextPage?: number) => {
+      const isLoadMore = Boolean(nextPage && nextPage > 1);
+      const targetPage = isLoadMore ? nextPage! : 1;
+      if (isLoadMore) setLoadingMore(true);
+      else if (isRefresh) setRefreshing(true);
       else setLoading(true);
       setLoadError(false);
       try {
         const res = await api.get('/problems', {
           params: {
-            page,
+            page: targetPage,
             limit: 10,
             ...(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
           },
         });
-        setProblems(res.data.data || []);
+        const nextList: ProblemItem[] = res.data.data || [];
+        if (isLoadMore) {
+          setProblems((prev) => {
+            const seen = new Set(prev.map((p) => p.id));
+            return [...prev, ...nextList.filter((p) => !seen.has(p.id))];
+          });
+        } else {
+          setProblems(nextList);
+        }
+        setPage(targetPage);
         const meta = res.data?.meta;
         if (meta) {
           setTotalPages(meta.totalPages || 1);
-          setTotalItems(meta.total);
         }
       } catch {
         setLoadError(true);
-        if (!isRefresh) setProblems([]);
+        if (!isRefresh && !isLoadMore) setProblems([]);
       } finally {
         setLoading(false);
+        setLoadingMore(false);
         setRefreshing(false);
       }
     },
-    [page, statusFilter],
+    [statusFilter],
   );
+
+  const handleLoadMore = useCallback(() => {
+    if (loading || refreshing || loadingMore || page >= totalPages) return;
+    void loadProblems(false, page + 1);
+  }, [loading, refreshing, loadingMore, page, totalPages, loadProblems]);
 
   useEffect(() => {
     void loadProblems();
@@ -247,20 +264,17 @@ export function ProblemsScreen({
         data={visibleProblems}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
+        onEndReached={handleLoadMore}
+        onEndReachedThreshold={0.4}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={() => loadProblems(true)} />
         }
         ListFooterComponent={
           <View style={styles.centeredWrap}>
-            <PaginationBar
-              page={page}
-              totalPages={totalPages}
-              totalItems={totalItems}
-              loading={loading}
-              onPageChange={(next) => {
-                setPage(next);
-                listRef.current?.scrollToOffset({ offset: 0, animated: true });
-              }}
+            <InfiniteScrollFooter
+              loadingMore={loadingMore}
+              hasMore={page < totalPages}
+              itemCount={visibleProblems.length}
             />
           </View>
         }

@@ -7,11 +7,19 @@
     "orientation": "portrait",
     "scheme": "chiyapuff",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
     "splash": {
       "image": "./assets/icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#F7F3EE"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/9d94ac13-0c67-4abc-a484-a6de44130a0c"
+    },
+    "web": {
+      "favicon": "./assets/icon.png"
     },
     "ios": {
       "supportsTablet": true,
@@ -66,7 +74,8 @@
       ],
       "expo-asset",
       "expo-font",
-      "expo-audio"
+      "expo-audio",
+      "expo-dev-client"
     ],
     "extra": {
       "eas": {

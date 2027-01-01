@@ -21,7 +21,7 @@ import { CustomModal } from '../components/CustomModal';
 import { FeedCard } from '../components/FeedCard';
 import { FeedCommentsModal } from '../components/FeedCommentsModal';
 import { PostAnalyticsModal } from '../components/PostAnalyticsModal';
-import { PaginationBar } from '../components/PaginationBar';
+import { InfiniteScrollFooter } from '../components/PaginationBar';
 import { CardListSkeleton } from '../components/Skeleton';
 import { api } from '../services/api';
 import { useAuthStore } from '../store/authStore';
@@ -61,8 +61,8 @@ export function FeedScreen({
   const [followingCount, setFollowingCount] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [totalItems, setTotalItems] = useState<number | undefined>(undefined);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -112,8 +112,11 @@ export function FeedScreen({
   }, []);
 
   const loadFeed = useCallback(
-    async (isRefresh = false) => {
-      if (isRefresh) setRefreshing(true);
+    async (isRefresh = false, nextPage?: number) => {
+      const isLoadMore = Boolean(nextPage && nextPage > 1);
+      const targetPage = isLoadMore ? nextPage! : 1;
+      if (isLoadMore) setLoadingMore(true);
+      else if (isRefresh) setRefreshing(true);
       else setLoading(true);
       setLoadError(false);
       try {
@@ -121,18 +124,28 @@ export function FeedScreen({
         const res = await api.get('/feed', {
           params: {
             tab: apiTab,
-            page,
+            page: targetPage,
             limit: tab === 'trending' ? 25 : 10,
           },
         });
         const rawItems = (res.data.data || []) as FeedItem[];
-        setItems(rawItems);
+        if (isLoadMore) {
+          setItems((prev) => {
+            const seen = new Set(prev.map((it) => `${it.itemType}:${it.id}`));
+            return [
+              ...prev,
+              ...rawItems.filter((it) => !seen.has(`${it.itemType}:${it.id}`)),
+            ];
+          });
+        } else {
+          setItems(rawItems);
+        }
+        setPage(targetPage);
         if (typeof res.data.meta?.followingCount === 'number') {
           setFollowingCount(res.data.meta.followingCount);
         }
         if (res.data.meta) {
           setTotalPages(res.data.meta.totalPages || 1);
-          setTotalItems(res.data.meta.total);
         }
 
         // Hydrate comment counts for items if the live API response omits commentsCount
@@ -176,14 +189,22 @@ export function FeedScreen({
         }
       } catch {
         setLoadError(true);
-        if (!isRefresh) setItems([]);
+        if (!isRefresh && !isLoadMore) setItems([]);
       } finally {
         setLoading(false);
+        setLoadingMore(false);
         setRefreshing(false);
       }
     },
-    [tab, page],
+    [tab],
   );
+
+  const handleLoadMore = useCallback(() => {
+    if (typeFilter === 'SAVED' || loading || refreshing || loadingMore || page >= totalPages) {
+      return;
+    }
+    void loadFeed(false, page + 1);
+  }, [typeFilter, loading, refreshing, loadingMore, page, totalPages, loadFeed]);
 
   useEffect(() => {
     void loadFeed();
@@ -597,18 +618,15 @@ export function FeedScreen({
         contentContainerStyle={styles.list}
         viewabilityConfig={viewabilityConfigRef.current}
         onViewableItemsChanged={handleViewableItemsChanged}
+        onEndReached={handleLoadMore}
+        onEndReachedThreshold={0.4}
         ListFooterComponent={
           typeFilter !== 'SAVED' ? (
             <View style={styles.paginationWrap}>
-              <PaginationBar
-                page={page}
-                totalPages={totalPages}
-                totalItems={totalItems}
-                loading={loading}
-                onPageChange={(next) => {
-                  setPage(next);
-                  listRef.current?.scrollToOffset({ offset: 0, animated: true });
-                }}
+              <InfiniteScrollFooter
+                loadingMore={loadingMore}
+                hasMore={page < totalPages}
+                itemCount={displayedItems.length}
               />
             </View>
           ) : undefined

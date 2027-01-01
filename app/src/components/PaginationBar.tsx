@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS, RADIUS, SHADOWS } from '../theme/tokens';
 
@@ -164,4 +164,42 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: COLORS.textSecondary,
   },
+  infiniteWrap: {
+    paddingVertical: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  endText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 12,
+    color: COLORS.textSecondary,
+  },
 });
+
+export function InfiniteScrollFooter({
+  loadingMore,
+  hasMore,
+  itemCount,
+  endLabel = "You've reached the end",
+}: {
+  loadingMore: boolean;
+  hasMore: boolean;
+  itemCount: number;
+  endLabel?: string;
+}) {
+  if (loadingMore) {
+    return (
+      <View style={styles.infiniteWrap}>
+        <ActivityIndicator size="small" color={COLORS.primary} />
+      </View>
+    );
+  }
+  if (!hasMore && itemCount > 0) {
+    return (
+      <View style={styles.infiniteWrap}>
+        <Text style={styles.endText}>{endLabel}</Text>
+      </View>
+    );
+  }
+  return null;
+}

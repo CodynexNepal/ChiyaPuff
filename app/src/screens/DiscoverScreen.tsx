@@ -15,7 +15,7 @@ import {
 import * as Location from 'expo-location';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { PermissionModal } from '../components/PermissionModal';
-import { PaginationBar } from '../components/PaginationBar';
+import { InfiniteScrollFooter } from '../components/PaginationBar';
 import { EmptyState } from '../components/UI';
 import { CardListSkeleton, SkeletonBox } from '../components/Skeleton';
 import { api, resolveMediaUrl } from '../services/api';
@@ -44,6 +44,7 @@ export function DiscoverScreen({
   const [locatingNearby, setLocatingNearby] = useState(false);
   const [locationPrompt, setLocationPrompt] = useState<'explain' | 'denied' | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -86,8 +87,11 @@ export function DiscoverScreen({
     return () => clearTimeout(timer);
   }, [q]);
 
-  const loadPeople = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
+  const loadPeople = useCallback(async (isRefresh = false, nextPage?: number) => {
+    const isLoadMore = Boolean(nextPage && nextPage > 1);
+    const targetPage = isLoadMore ? nextPage! : 1;
+    if (isLoadMore) setLoadingMore(true);
+    else if (isRefresh) setRefreshing(true);
     else setLoading(true);
     try {
       const chipQuery = activeChip !== 'All' ? activeChip : undefined;
@@ -96,24 +100,42 @@ export function DiscoverScreen({
           ...(debouncedQ.trim() ? { q: debouncedQ.trim() } : chipQuery ? { q: chipQuery } : {}),
           ...(nearby ? { nearby: 'true' } : {}),
           ...(nearby && nearbyCoords ? { lat: nearbyCoords.lat, lng: nearbyCoords.lng } : {}),
-          page,
+          page: targetPage,
           limit: 10,
         },
       });
       const raw = res.data?.data;
-      setPeople(Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : []);
+      const nextList: UserProfile[] = Array.isArray(raw)
+        ? raw
+        : Array.isArray(raw?.items)
+          ? raw.items
+          : [];
+      if (isLoadMore) {
+        setPeople((prev) => {
+          const seen = new Set(prev.map((p) => p.id));
+          return [...prev, ...nextList.filter((p) => !seen.has(p.id))];
+        });
+      } else {
+        setPeople(nextList);
+      }
+      setPage(targetPage);
       const meta = res.data?.meta;
       if (meta) {
         setTotalPages(meta.totalPages || 1);
-        setTotalItems(meta.total);
       }
     } catch {
-      setPeople([]);
+      if (!isLoadMore && !isRefresh) setPeople([]);
     } finally {
       setLoading(false);
+      setLoadingMore(false);
       setRefreshing(false);
     }
-  }, [debouncedQ, activeChip, nearby, nearbyCoords, page]);
+  }, [debouncedQ, activeChip, nearby, nearbyCoords]);
+
+  const handleLoadMore = useCallback(() => {
+    if (loading || refreshing || loadingMore || page >= totalPages) return;
+    void loadPeople(false, page + 1);
+  }, [loading, refreshing, loadingMore, page, totalPages, loadPeople]);
 
   const requestLocationAndFilter = async () => {
     setLocatingNearby(true);
@@ -549,16 +571,13 @@ export function DiscoverScreen({
         keyExtractor={(item) => item.id}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={headerElement}
+        onEndReached={handleLoadMore}
+        onEndReachedThreshold={0.4}
         ListFooterComponent={
-          <PaginationBar
-            page={page}
-            totalPages={totalPages}
-            totalItems={totalItems}
-            loading={loading}
-            onPageChange={(next) => {
-              setPage(next);
-              listRef.current?.scrollToOffset({ offset: 0, animated: true });
-            }}
+          <InfiniteScrollFooter
+            loadingMore={loadingMore}
+            hasMore={page < totalPages}
+            itemCount={people.length}
           />
         }
         contentContainerStyle={styles.list}
