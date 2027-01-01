@@ -1,4 +1,5 @@
-import { IsArray, IsBoolean, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsArray, IsBoolean, IsEnum, IsNotEmpty, IsObject, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { OpportunityCategory, ProblemStatus } from '@prisma/client';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 
 export class CreateProblemDto {
@@ -30,6 +31,14 @@ export class CreateProblemDto {
   @IsNotEmpty()
   @MaxLength(1000)
   expectedOutcome!: string;
+
+  @IsOptional()
+  @IsEnum(OpportunityCategory)
+  opportunityCategory?: OpportunityCategory;
+
+  @IsOptional()
+  @IsObject()
+  opportunityMeta?: Record<string, unknown>;
 }
 
 export class UpdateProblemDto {
@@ -61,6 +70,18 @@ export class UpdateProblemDto {
   @IsString()
   @MaxLength(1000)
   expectedOutcome?: string;
+
+  @IsOptional()
+  @IsEnum(ProblemStatus)
+  status?: ProblemStatus;
+
+  @IsOptional()
+  @IsEnum(OpportunityCategory)
+  opportunityCategory?: OpportunityCategory;
+
+  @IsOptional()
+  @IsObject()
+  opportunityMeta?: Record<string, unknown>;
 }
 
 export class ProblemInterestDto {
@@ -89,6 +110,10 @@ export class ListProblemsQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsUUID()
   categoryId?: string;
+
+  @IsOptional()
+  @IsEnum(OpportunityCategory)
+  opportunityCategory?: OpportunityCategory;
 
   @IsOptional()
   @IsString()

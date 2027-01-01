@@ -37,7 +37,7 @@ export default function StoriesModerationPage() {
   return (
     <AdminShell>
       <div className="mb-6">
-        <h1 className="font-display text-2xl font-semibold text-dark">Guff Story Moderation</h1>
+        <h1 className="font-display text-2xl font-semibold text-dark">Tea Story Moderation</h1>
         <p className="mt-1 text-sm text-secondary">
           Review published meetup stories and enforce community guidelines.
         </p>
@@ -85,7 +85,7 @@ export default function StoriesModerationPage() {
 
       <ConfirmModal
         open={removeTarget !== null}
-        title="Remove Guff Story?"
+        title="Remove Tea Story?"
         message={`"${removeTarget?.title ?? ''}" will be hidden from the public feed and logged in the audit trail.`}
         confirmLabel="Remove Story"
         destructive

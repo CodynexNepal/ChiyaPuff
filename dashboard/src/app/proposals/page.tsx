@@ -41,7 +41,7 @@ export default function ProposalsPage() {
       <div className="mb-6">
         <h1 className="font-display text-2xl font-semibold text-dark">Proposal Monitoring</h1>
         <p className="mt-1 text-sm text-secondary">
-          Track Chiya Proposals across pending, counter-proposed, and confirmed states.
+          Track Tea Proposals across pending, counter-proposed, and confirmed states.
         </p>
       </div>
 

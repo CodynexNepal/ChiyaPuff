@@ -17,10 +17,10 @@ export function BrandLogo({
           styles.icon,
           { width: size, height: size, borderRadius: Math.round(size * 0.24) },
         ]}
-        accessibilityLabel="Chiya Puff logo"
+        accessibilityLabel="Cup of Tea logo"
       />
       {showWordmark ? (
-        <Text style={styles.wordmark}>Chiya Puff</Text>
+        <Text style={styles.wordmark}>Cup of Tea</Text>
       ) : null}
     </View>
   );

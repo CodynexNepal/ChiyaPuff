@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { AccountStatus, ProfileVisibility } from '@prisma/client';
+import { AccountStatus, ProfileVisibility, SkillType } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { UpsertProfileDto } from './dto/profiles.dto';
 
@@ -24,7 +24,7 @@ export class ProfilesService {
       where: { id: targetUserId },
       include: {
         profile: true,
-        skills: { select: { name: true } },
+        skills: { select: { name: true, skillType: true } },
         interests: { select: { name: true } },
         _count: {
           select: {
@@ -56,6 +56,18 @@ export class ProfilesService {
           )
         : false;
 
+    if (viewerId !== targetUserId && user.privacyVisibility === ProfileVisibility.CONNECTIONS_ONLY) {
+      const targetFollowsViewer = await this.prisma.follow.findUnique({
+        where: { followerId_followingId: { followerId: targetUserId, followingId: viewerId } },
+      });
+      if (!isFollowing && !targetFollowsViewer) {
+        throw new ForbiddenException({
+          code: 'CONNECTIONS_ONLY',
+          message: 'This profile is visible to connections only',
+        });
+      }
+    }
+
     const presence = await (
       this.prisma as unknown as {
         userPresence: {
@@ -70,9 +82,21 @@ export class ProfilesService {
       select: { status: true, lastSeenAt: true },
     });
 
+    const skillsOffered = user.skills
+      .filter((s) => s.skillType === SkillType.OFFERED)
+      .map((s) => s.name);
+    const skillsWanted = user.skills
+      .filter((s) => s.skillType === SkillType.WANTED)
+      .map((s) => s.name);
+    const verificationChecks: string[] = [];
+    if (user.emailVerified) verificationChecks.push('Email verified');
+    if (user.isVerifiedProfile) verificationChecks.push('Profile reviewed by admin');
+
     return {
       id: user.id,
+      emailVerified: user.emailVerified,
       isVerifiedProfile: user.isVerifiedProfile,
+      verificationChecks,
       isOnline: presence?.status === 'ONLINE',
       lastSeenAt: presence?.lastSeenAt?.toISOString() ?? null,
       fullName: user.profile?.fullName ?? 'Chiya Guff Member',
@@ -82,11 +106,15 @@ export class ProfilesService {
       profession: user.profile?.profession ?? null,
       experienceYears: user.profile?.experienceYears ?? 0,
       bio: user.profile?.bio ?? null,
+      currentGoal: user.profile?.currentGoal ?? null,
+      availability: user.profile?.availability ?? null,
       discussionTopics: user.profile?.discussionTopics ?? [],
       collaborationGoals: user.profile?.collaborationGoals ?? [],
       startupInterests: user.profile?.startupInterests ?? [],
       completedGuffsCount: user.profile?.completedGuffsCount ?? 0,
-      skills: user.skills.map((s) => s.name),
+      skills: skillsOffered,
+      skillsOffered,
+      skillsWanted,
       interests: user.interests.map((i) => i.name),
       followersCount: user._count.followers,
       followingCount: user._count.following,
@@ -118,6 +146,8 @@ export class ProfilesService {
               profession: dto.profession?.trim(),
               experienceYears: dto.experienceYears ?? 0,
               bio: dto.bio?.trim(),
+              currentGoal: dto.currentGoal?.trim() || null,
+              availability: dto.availability?.trim() || null,
               discussionTopics: dto.discussionTopics ?? [],
               collaborationGoals: dto.collaborationGoals ?? [],
               startupInterests: dto.startupInterests ?? [],
@@ -132,6 +162,8 @@ export class ProfilesService {
               ...(dto.profession !== undefined ? { profession: dto.profession.trim() } : {}),
               ...(dto.experienceYears !== undefined ? { experienceYears: dto.experienceYears } : {}),
               ...(dto.bio !== undefined ? { bio: dto.bio.trim() } : {}),
+              ...(dto.currentGoal !== undefined ? { currentGoal: dto.currentGoal.trim() || null } : {}),
+              ...(dto.availability !== undefined ? { availability: dto.availability.trim() || null } : {}),
               ...(dto.discussionTopics !== undefined ? { discussionTopics: dto.discussionTopics } : {}),
               ...(dto.collaborationGoals !== undefined
                 ? { collaborationGoals: dto.collaborationGoals }
@@ -149,12 +181,23 @@ export class ProfilesService {
             : []),
         ]);
 
-        if (dto.skills !== undefined) {
-          const uniqueSkills = [...new Set(dto.skills.map((s) => s.trim()).filter(Boolean))];
-          await tx.userSkill.deleteMany({ where: { userId } });
-          if (uniqueSkills.length > 0) {
+        const offeredInput = dto.skillsOffered ?? dto.skills;
+        if (offeredInput !== undefined) {
+          const uniqueOffered = [...new Set(offeredInput.map((s) => s.trim()).filter(Boolean))];
+          await tx.userSkill.deleteMany({ where: { userId, skillType: SkillType.OFFERED } });
+          if (uniqueOffered.length > 0) {
             await tx.userSkill.createMany({
-              data: uniqueSkills.map((name) => ({ userId, name })),
+              data: uniqueOffered.map((name) => ({ userId, name, skillType: SkillType.OFFERED })),
+            });
+          }
+        }
+
+        if (dto.skillsWanted !== undefined) {
+          const uniqueWanted = [...new Set(dto.skillsWanted.map((s) => s.trim()).filter(Boolean))];
+          await tx.userSkill.deleteMany({ where: { userId, skillType: SkillType.WANTED } });
+          if (uniqueWanted.length > 0) {
+            await tx.userSkill.createMany({
+              data: uniqueWanted.map((name) => ({ userId, name, skillType: SkillType.WANTED })),
             });
           }
         }

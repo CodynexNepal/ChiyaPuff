@@ -28,7 +28,7 @@ export async function registerForPushNotificationsAsync(): Promise<void> {
 
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('chiya-guff-alerts', {
-        name: 'Chiya Puff Alerts',
+        name: 'Cup of Tea Alerts',
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 200, 120, 200],
         lightColor: '#B86B35',
@@ -81,7 +81,7 @@ export async function presentLocalNotification(
     const Notifications = await import('expo-notifications');
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('chiya-guff-alerts', {
-        name: 'Chiya Puff Alerts',
+        name: 'Cup of Tea Alerts',
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 200, 120, 200],
         lightColor: '#B86B35',

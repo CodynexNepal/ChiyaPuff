@@ -28,3 +28,21 @@ export class ListMeetupsQueryDto extends PaginationQueryDto {
   @IsString()
   status?: string;
 }
+
+export class MeetupFeedbackDto {
+  @IsBoolean()
+  worthwhile!: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  noShow?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  safetyIssue?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  privateNote?: string;
+}

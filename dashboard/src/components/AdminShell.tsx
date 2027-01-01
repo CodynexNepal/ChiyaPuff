@@ -36,7 +36,7 @@ const NAV_GROUPS = [
     items: [
       { href: '/proposals', label: 'Proposals', icon: Coffee },
       { href: '/meetups', label: 'Meetups', icon: CalendarCheck },
-      { href: '/stories', label: 'Guff Stories', icon: BookOpen },
+      { href: '/stories', label: 'Tea Stories', icon: BookOpen },
       { href: '/problems', label: 'Problems', icon: Lightbulb },
     ],
   },
@@ -89,7 +89,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           {!isCollapsed && (
             <div className="min-w-0">
               <span className="block font-display text-lg font-semibold tracking-tight text-white">
-                Chiya Puff
+                Cup of Tea
               </span>
               <span className="block text-[11px] font-medium uppercase tracking-wider text-accent">
                 Operations
@@ -217,7 +217,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <ChiyaLogo size={32} />
             <div>
               <span className="block font-display text-base font-semibold text-dark">
-                Chiya Puff
+                Cup of Tea
               </span>
               <span className="block text-[10px] font-semibold uppercase tracking-wider text-accent">
                 Operations

@@ -35,7 +35,7 @@ export function CreateStoryScreen({
     if (perm.status !== 'granted') {
       setModalState({
         title: 'Permission needed',
-        message: 'Allow photo library access to attach a photo to your Guff Story.',
+        message: 'Allow photo library access to attach a photo to your Tea Story.',
         icon: 'images-outline',
       });
       return;
@@ -67,7 +67,7 @@ export function CreateStoryScreen({
         title: 'Upload failed',
         message:
           errObj?.message ||
-          'Could not upload this image. Please check backend connection and try again.',
+          'Could not upload this image. Please check your internet connection and try again.',
         icon: 'alert-circle-outline',
         destructive: true,
       });
@@ -114,7 +114,7 @@ export function CreateStoryScreen({
       );
       setModalState({
         title: 'Story Published',
-        message: 'Your Guff Story is now live for the Chiya Puff community.',
+        message: 'Your Tea Story is now live for the Cup of Tea community.',
         icon: 'checkmark-circle-outline',
         success: true,
       });
@@ -156,8 +156,8 @@ export function CreateStoryScreen({
   return (
     <View style={styles.container}>
       <ScrollView style={styles.container} contentContainerStyle={{ padding: SPACING.lg }}>
-      <Text style={styles.heading}>Share a Guff Story</Text>
-      <Text style={styles.sub}>Capture key takeaways and outcomes from your Chiya meetup.</Text>
+      <Text style={styles.heading}>Share a Tea Story</Text>
+      <Text style={styles.sub}>Capture key takeaways and outcomes from your Tea meetup.</Text>
 
       <Input label="Title *" value={title} onChangeText={setTitle} />
       <Input label="Summary *" value={summary} onChangeText={setSummary} multiline />
@@ -212,7 +212,7 @@ export function CreateStoryScreen({
           ))}
         </ScrollView>
       ) : null}
-      <Button title="Publish Guff Story" onPress={handlePublish} loading={loading} />
+      <Button title="Publish Tea Story" onPress={handlePublish} loading={loading} />
       </ScrollView>
 
       <CustomModal

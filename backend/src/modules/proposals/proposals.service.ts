@@ -69,14 +69,26 @@ export class ProposalsService {
       throw new NotFoundException({ code: 'RECIPIENT_NOT_FOUND', message: 'Recipient not found' });
     }
 
-    // Rate limit: max 10 pending proposals per sender
-    const activePending = await this.prisma.proposal.count({
-      where: { senderId, status: { in: [ProposalStatus.PENDING, ProposalStatus.COUNTER_PROPOSED] } },
-    });
+    // Rate limit: max 10 pending proposals per sender & max 5 sent per day
+    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const [activePending, sentLast24h] = await Promise.all([
+      this.prisma.proposal.count({
+        where: { senderId, status: { in: [ProposalStatus.PENDING, ProposalStatus.COUNTER_PROPOSED] } },
+      }),
+      this.prisma.proposal.count({
+        where: { senderId, createdAt: { gte: dayAgo } },
+      }),
+    ]);
     if (activePending >= 10) {
       throw new BadRequestException({
         code: 'PROPOSAL_LIMIT_REACHED',
         message: 'You have reached the maximum of 10 active pending proposals',
+      });
+    }
+    if (sentLast24h >= 5) {
+      throw new BadRequestException({
+        code: 'DAILY_PROPOSAL_LIMIT',
+        message: 'You can send up to 5 Chiya Proposals per day',
       });
     }
 

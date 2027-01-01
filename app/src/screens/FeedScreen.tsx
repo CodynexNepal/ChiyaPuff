@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   FlatList,
@@ -6,30 +6,46 @@ import {
   Modal,
   Pressable,
   RefreshControl,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
 import { Ionicons } from '@expo/vector-icons';
-import { Avatar, Button, EmptyState, Input } from '../components/UI';
+import { Button, EmptyState, Input } from '../components/UI';
 import { CustomModal } from '../components/CustomModal';
+import { FeedCard } from '../components/FeedCard';
+import { FeedCommentsModal } from '../components/FeedCommentsModal';
 import { PaginationBar } from '../components/PaginationBar';
 import { CardListSkeleton } from '../components/Skeleton';
-import { api, resolveMediaUrl } from '../services/api';
+import { api } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import { useRealtimeStore } from '../store/realtimeStore';
-import { COLORS, FONTS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { COLORS, FONTS, RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens';
 import { FeedItem, ProblemItem, StoryItem } from '../types';
 
-function formatFeedDate(iso: string): string {
-  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
-  if (diffSec < 60) return 'Just now';
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-  return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
-}
+const BOOKMARKS_KEY = 'chiya_guff_feed_bookmarks';
+
+type FeedTab = 'chronological' | 'interests' | 'trending' | 'following';
+type FeedTypeFilter = 'ALL' | 'STORY' | 'PROBLEM' | 'SAVED';
+
+const FEED_TABS: Array<{ key: FeedTab; label: string }> = [
+  { key: 'chronological', label: 'Latest' },
+  { key: 'interests', label: 'Recommended' },
+  { key: 'trending', label: 'Trending' },
+  { key: 'following', label: 'Following' },
+];
+
+const TYPE_FILTERS: Array<{ key: FeedTypeFilter; label: string }> = [
+  { key: 'ALL', label: 'All' },
+  { key: 'STORY', label: 'Tea Stories' },
+  { key: 'PROBLEM', label: 'Problems' },
+  { key: 'SAVED', label: 'Saved' },
+];
 
 export function FeedScreen({
   navigation,
@@ -37,17 +53,25 @@ export function FeedScreen({
   navigation: { navigate: (s: string, p?: Record<string, unknown>) => void };
 }) {
   const me = useAuthStore((s) => s.user);
-  const [tab, setTab] = useState<'chronological' | 'following'>('chronological');
+  const [tab, setTab] = useState<FeedTab>('chronological');
+  const [typeFilter, setTypeFilter] = useState<FeedTypeFilter>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
   const [items, setItems] = useState<FeedItem[]>([]);
   const [followingCount, setFollowingCount] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState<number | undefined>(undefined);
   const [loading, setLoading] = useState(true);
-  const listRef = useRef<FlatList<FeedItem>>(null);
+  const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [bookmarks, setBookmarks] = useState<Record<string, boolean>>({});
+  const [followBusyMap, setFollowBusyMap] = useState<Record<string, boolean>>({});
+
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
+  const [menuTarget, setMenuTarget] = useState<FeedItem | null>(null);
+  const [commentsTarget, setCommentsTarget] = useState<FeedItem | null>(null);
   const [reportTarget, setReportTarget] = useState<FeedItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FeedItem | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -61,28 +85,95 @@ export function FeedScreen({
     icon: keyof typeof Ionicons.glyphMap;
     destructive?: boolean;
   } | null>(null);
+
+  const listRef = useRef<FlatList<FeedItem>>(null);
   const feedVersion = useRealtimeStore((s) => s.versions.feed);
 
-  const loadFeed = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-    try {
-      const res = await api.get('/feed', { params: { tab, page, limit: 10 } });
-      setItems(res.data.data || []);
-      if (typeof res.data.meta?.followingCount === 'number') {
-        setFollowingCount(res.data.meta.followingCount);
+  useEffect(() => {
+    SecureStore.getItemAsync(BOOKMARKS_KEY)
+      .then((raw) => {
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as Record<string, boolean>;
+        if (parsed && typeof parsed === 'object') setBookmarks(parsed);
+      })
+      .catch(() => {
+        // ignore storage errors
+      });
+  }, []);
+
+  const loadFeed = useCallback(
+    async (isRefresh = false) => {
+      if (isRefresh) setRefreshing(true);
+      else setLoading(true);
+      setLoadError(false);
+      try {
+        const apiTab = tab === 'trending' ? 'chronological' : tab;
+        const res = await api.get('/feed', {
+          params: {
+            tab: apiTab,
+            page,
+            limit: tab === 'trending' ? 25 : 10,
+          },
+        });
+        const rawItems = (res.data.data || []) as FeedItem[];
+        setItems(rawItems);
+        if (typeof res.data.meta?.followingCount === 'number') {
+          setFollowingCount(res.data.meta.followingCount);
+        }
+        if (res.data.meta) {
+          setTotalPages(res.data.meta.totalPages || 1);
+          setTotalItems(res.data.meta.total);
+        }
+
+        // Hydrate comment counts for items if the live API response omits commentsCount
+        const missingCounts = rawItems.filter(
+          (it) => it.itemType === 'STORY' && typeof it.commentsCount !== 'number',
+        );
+        if (missingCounts.length > 0) {
+          void Promise.all(
+            missingCounts.map(async (it) => {
+              try {
+                const cRes = await api.get('/comments', {
+                  params: { targetType: 'STORY', targetId: it.id },
+                });
+                const rows = Array.isArray(cRes.data?.data)
+                  ? (cRes.data.data as Array<{ replies?: unknown[] }>)
+                  : [];
+                const count = rows.reduce(
+                  (acc, c) => acc + 1 + (c.replies?.length ?? 0),
+                  0,
+                );
+                return { id: it.id, count };
+              } catch {
+                return null;
+              }
+            }),
+          ).then((results) => {
+            const countMap = new Map<string, number>();
+            for (const r of results) {
+              if (r) countMap.set(r.id, r.count);
+            }
+            if (countMap.size > 0) {
+              setItems((curr) =>
+                curr.map((it) =>
+                  countMap.has(it.id)
+                    ? { ...it, commentsCount: countMap.get(it.id)! }
+                    : it,
+                ),
+              );
+            }
+          });
+        }
+      } catch {
+        setLoadError(true);
+        if (!isRefresh) setItems([]);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
-      if (res.data.meta) {
-        setTotalPages(res.data.meta.totalPages || 1);
-        setTotalItems(res.data.meta.total);
-      }
-    } catch {
-      setItems([]);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [tab, page]);
+    },
+    [tab, page],
+  );
 
   useEffect(() => {
     void loadFeed();
@@ -94,7 +185,81 @@ export function FeedScreen({
     }, [loadFeed]),
   );
 
-  const toggleReaction = async (item: FeedItem, nextType: 'LIKE' | 'DISLIKE') => {
+  const displayedItems = useMemo(() => {
+    let list = items;
+    if (typeFilter === 'SAVED') {
+      list = list.filter((it) => Boolean(bookmarks[it.id]));
+    } else if (typeFilter !== 'ALL') {
+      list = list.filter((it) => it.itemType === typeFilter);
+    }
+
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter((it) => {
+        const p = it.payload as StoryItem & ProblemItem;
+        const text =
+          it.itemType === 'STORY'
+            ? `${p.title} ${p.summary || ''} ${p.content || ''}`
+            : `${p.title} ${p.description || ''} ${(p.requiredSkills || []).join(' ')}`;
+        return (
+          text.toLowerCase().includes(q) ||
+          (p.author?.profile?.fullName || '').toLowerCase().includes(q)
+        );
+      });
+    }
+
+    if (tab === 'trending') {
+      return [...list].sort((a, b) => {
+        const scoreA = a.reactions.likes * 2 + (a.commentsCount ?? 0) * 3 - a.reactions.dislikes;
+        const scoreB = b.reactions.likes * 2 + (b.commentsCount ?? 0) * 3 - b.reactions.dislikes;
+        if (scoreB !== scoreA) return scoreB - scoreA;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+    }
+
+    return list;
+  }, [items, typeFilter, bookmarks, searchQuery, tab]);
+
+  const toggleBookmark = useCallback((id: string) => {
+    setBookmarks((curr) => {
+      const next = { ...curr, [id]: !curr[id] };
+      if (!next[id]) delete next[id];
+      void SecureStore.setItemAsync(BOOKMARKS_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }, []);
+
+  const toggleExpand = useCallback((id: string) => {
+    setExpandedIds((curr) => ({ ...curr, [id]: !curr[id] }));
+  }, []);
+
+  const toggleFollow = useCallback(async (authorId: string, currentlyFollowing: boolean) => {
+    setFollowBusyMap((prev) => ({ ...prev, [authorId]: true }));
+    setItems((curr) =>
+      curr.map((it) => {
+        const p = it.payload as StoryItem & ProblemItem;
+        return p.author?.id === authorId ? { ...it, isFollowingAuthor: !currentlyFollowing } : it;
+      }),
+    );
+    try {
+      if (currentlyFollowing) {
+        await api.delete(`/follows/${authorId}`);
+      } else {
+        await api.post(`/follows/${authorId}`);
+      }
+    } catch {
+      setItems((curr) =>
+        curr.map((it) => {
+          const p = it.payload as StoryItem & ProblemItem;
+          return p.author?.id === authorId ? { ...it, isFollowingAuthor: currentlyFollowing } : it;
+        }),
+      );
+    } finally {
+      setFollowBusyMap((prev) => ({ ...prev, [authorId]: false }));
+    }
+  }, []);
+
+  const toggleReaction = useCallback(async (item: FeedItem, nextType: 'LIKE' | 'DISLIKE') => {
     const prev = item.reactions;
     const isSame = prev.myReaction === nextType;
 
@@ -135,7 +300,7 @@ export function FeedScreen({
         destructive: true,
       });
     }
-  };
+  }, []);
 
   const confirmReport = async () => {
     if (!reportTarget) return;
@@ -237,269 +402,320 @@ export function FeedScreen({
     }
   };
 
+  const handlePressAuthor = useCallback(
+    (authorId: string) => {
+      if (authorId === me?.id) navigation.navigate('Profile');
+      else navigation.navigate('UserProfile', { userId: authorId });
+    },
+    [me?.id, navigation],
+  );
+
+  const handleShare = useCallback((title: string) => {
+    void Share.share({ message: `Check out "${title}" on Cup of Tea` });
+  }, []);
+
+  const menuPayload = menuTarget
+    ? (menuTarget.payload as StoryItem & ProblemItem)
+    : null;
+  const menuIsMine = Boolean(menuPayload?.author?.id === me?.id);
+
   return (
     <View style={styles.container}>
-      <View style={styles.headerBlock}>
-        <Text style={styles.kicker}>COMMUNITY JOURNAL</Text>
-        <Text style={styles.pageTitle}>Stories &amp; Ideas</Text>
+      {/* Sticky Editorial Header */}
+      <View style={styles.headerOuter}>
+        <View style={styles.headerInner}>
+          <View style={styles.headerTopRow}>
+            <View style={styles.headerTitleCol}>
+              <Text style={styles.kicker}>COMMUNITY JOURNAL</Text>
+              <Text style={styles.pageTitle}>Stories &amp; Ideas</Text>
+            </View>
 
-        <View style={styles.controlsRow}>
-          <View style={styles.segmented}>
-            {(['chronological', 'following'] as const).map((t) => {
-              const active = tab === t;
+            <TouchableOpacity
+              onPress={() => navigation.navigate('CreateStory')}
+              activeOpacity={0.85}
+              style={styles.shareStoryBtn}
+            >
+              <Ionicons name="add" size={16} color={COLORS.surface} />
+              <Text style={styles.shareStoryText}>New Story</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.searchBar}>
+            <Ionicons name="search-outline" size={16} color={COLORS.textSecondary} />
+            <TextInput
+              value={searchQuery}
+              onChangeText={(text) => {
+                setPage(1);
+                setSearchQuery(text);
+              }}
+              placeholder="Search stories, problems, topics"
+              placeholderTextColor={COLORS.textSecondary}
+              style={styles.searchInput}
+              returnKeyType="search"
+            />
+            {searchQuery ? (
+              <TouchableOpacity
+                onPress={() => {
+                  setPage(1);
+                  setSearchQuery('');
+                }}
+                hitSlop={8}
+              >
+                <Ionicons name="close-circle" size={16} color={COLORS.textSecondary} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
+          {/* Feed Tabs */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.tabsRow}
+          >
+            {FEED_TABS.map((t) => {
+              const active = tab === t.key;
               return (
                 <TouchableOpacity
-                  key={t}
+                  key={t.key}
                   onPress={() => {
                     setPage(1);
-                    setTab(t);
+                    setTab(t.key);
                   }}
-                  style={[styles.segBtn, active && styles.segBtnActive]}
+                  style={[styles.tabPill, active && styles.tabPillActive]}
                 >
-                  <Text style={[styles.segText, active && { color: COLORS.surface }]}>
-                    {t === 'chronological' ? 'Latest' : 'Following'}
+                  <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                    {t.label}
                   </Text>
                 </TouchableOpacity>
               );
             })}
-          </View>
+          </ScrollView>
 
-          <TouchableOpacity
-            onPress={() => navigation.navigate('CreateStory')}
-            activeOpacity={0.85}
-            style={styles.shareStoryBtn}
+          {/* Content Type Filters */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filtersRow}
           >
-            <Ionicons name="add" size={17} color={COLORS.surface} />
-            <Text style={styles.shareStoryText}>New Story</Text>
-          </TouchableOpacity>
+            {TYPE_FILTERS.map((f) => {
+              const active = typeFilter === f.key;
+              return (
+                <TouchableOpacity
+                  key={f.key}
+                  onPress={() => {
+                    setPage(1);
+                    setTypeFilter(f.key);
+                  }}
+                  style={[styles.filterChip, active && styles.filterChipActive]}
+                >
+                  <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                    {f.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         </View>
       </View>
 
       <FlatList
         ref={listRef}
-        data={items}
+        data={displayedItems}
         keyExtractor={(item) => `${item.itemType}-${item.id}`}
         contentContainerStyle={styles.list}
         ListFooterComponent={
-          <PaginationBar
-            page={page}
-            totalPages={totalPages}
-            totalItems={totalItems}
-            loading={loading}
-            onPageChange={(next) => {
-              setPage(next);
-              listRef.current?.scrollToOffset({ offset: 0, animated: true });
-            }}
-          />
+          typeFilter !== 'SAVED' ? (
+            <View style={styles.paginationWrap}>
+              <PaginationBar
+                page={page}
+                totalPages={totalPages}
+                totalItems={totalItems}
+                loading={loading}
+                onPageChange={(next) => {
+                  setPage(next);
+                  listRef.current?.scrollToOffset({ offset: 0, animated: true });
+                }}
+              />
+            </View>
+          ) : undefined
         }
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadFeed(true)} />}
         ListEmptyComponent={
           loading ? (
-            <CardListSkeleton count={3} />
+            <View style={styles.skeletonWrap}>
+              <CardListSkeleton count={3} />
+            </View>
+          ) : loadError ? (
+            <View style={styles.errorStateWrap}>
+              <EmptyState
+                icon="cloud-offline-outline"
+                title="Could not load feed"
+                subtitle="Check your internet connection and try again."
+              />
+              <Button
+                title="Retry"
+                onPress={() => void loadFeed()}
+                style={styles.retryBtn}
+              />
+            </View>
           ) : (
-            <EmptyState
-              icon="newspaper-outline"
-              title={
-                tab === 'following' && (followingCount ?? 0) > 0
-                  ? 'No posts from people you follow yet'
-                  : 'Your feed is quiet'
-              }
-              subtitle={
-                tab === 'following' && (followingCount ?? 0) > 0
-                  ? `You follow ${followingCount} ${followingCount === 1 ? 'person' : 'people'}. Their Guff Stories and Problems will appear here once they publish.`
-                  : 'Follow builders or publish a Guff Story after your next meetup.'
-              }
-            />
+            <View style={styles.emptyWrap}>
+              <EmptyState
+                icon={typeFilter === 'SAVED' ? 'bookmark-outline' : 'newspaper-outline'}
+                title={
+                  typeFilter === 'SAVED'
+                    ? 'No saved posts yet'
+                    : tab === 'following' && (followingCount ?? 0) > 0
+                      ? 'No posts from people you follow yet'
+                      : 'Your feed is quiet'
+                }
+                subtitle={
+                  typeFilter === 'SAVED'
+                    ? 'Tap the bookmark icon on any story or problem to save it for later.'
+                    : tab === 'following' && (followingCount ?? 0) > 0
+                      ? `You follow ${followingCount} ${followingCount === 1 ? 'person' : 'people'}. Their Tea Stories and Problems will appear here.`
+                      : 'Follow builders or publish a Tea Story after your next meetup.'
+                }
+              />
+            </View>
           )
         }
-        renderItem={({ item }) => {
-          const isStory = item.itemType === 'STORY';
+        renderItem={({ item, index }) => {
           const payload = item.payload as StoryItem & ProblemItem;
-          const isMine = payload.author?.id === me?.id;
-          const coverUrl = isStory ? resolveMediaUrl(payload.media?.[0]?.imageUrl) : undefined;
-          const isExpanded = Boolean(expandedIds[item.id]);
-          const fullText = isStory
-            ? payload.content && payload.content !== payload.summary
-              ? `${payload.summary}\n\n${payload.content}`
-              : payload.summary
-            : payload.description;
-          const canExpand =
-            (fullText?.length ?? 0) > 90 || (fullText?.includes('\n') ?? false);
-
+          const authorId = payload.author?.id;
           return (
-            <View style={[styles.articleCard, SHADOWS.sm]}>
-              <View style={styles.authorRow}>
+            <FeedCard
+              item={item}
+              index={index}
+              currentUserId={me?.id}
+              isExpanded={Boolean(expandedIds[item.id])}
+              isBookmarked={Boolean(bookmarks[item.id])}
+              followBusy={Boolean(authorId && followBusyMap[authorId])}
+              onToggleExpand={toggleExpand}
+              onPressAuthor={handlePressAuthor}
+              onToggleFollow={toggleFollow}
+              onOpenMenu={setMenuTarget}
+              onPressImage={setPreviewImageUrl}
+              onToggleReaction={toggleReaction}
+              onOpenComments={setCommentsTarget}
+              onToggleBookmark={toggleBookmark}
+              onShare={handleShare}
+            />
+          );
+        }}
+      />
+
+      {/* Three-dot Action Sheet */}
+      <Modal
+        visible={menuTarget !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuTarget(null)}
+      >
+        <Pressable style={styles.menuBackdrop} onPress={() => setMenuTarget(null)}>
+          <View style={styles.menuSheet}>
+            {menuIsMine ? (
+              <>
                 <TouchableOpacity
-                  style={styles.authorTap}
-                  activeOpacity={0.75}
+                  style={styles.menuRow}
                   onPress={() => {
-                    if (!payload.author?.id) return;
-                    if (payload.author.id === me?.id) {
-                      navigation.navigate('Profile');
-                    } else {
-                      navigation.navigate('UserProfile', { userId: payload.author.id });
-                    }
+                    const target = menuTarget;
+                    setMenuTarget(null);
+                    if (target) openEdit(target);
                   }}
                 >
-                  <Avatar
-                    name={payload.author?.profile?.fullName}
-                    uri={payload.author?.profile?.avatarUrl}
-                    size={42}
-                  />
-                  <View style={{ flex: 1, marginLeft: 11 }}>
-                    <View style={styles.authorNameRow}>
-                      <Text style={styles.authorName} numberOfLines={1}>
-                        {payload.author?.profile?.fullName || 'Member'}
-                      </Text>
-                      {payload.author?.isVerifiedProfile ? (
-                        <Ionicons
-                          name="checkmark-circle"
-                          size={14}
-                          color={COLORS.success}
-                          style={{ marginLeft: 4 }}
-                        />
-                      ) : null}
-                    </View>
-                    <Text style={styles.meta} numberOfLines={1}>
-                      {payload.author?.profile?.profession
-                        ? `${payload.author.profile.profession} · `
-                        : ''}
-                      {formatFeedDate(item.createdAt)}
-                    </Text>
-                  </View>
+                  <Ionicons name="create-outline" size={19} color={COLORS.dark} />
+                  <Text style={styles.menuRowText}>Edit post</Text>
                 </TouchableOpacity>
-                <View style={[styles.typePill, !isStory && { backgroundColor: COLORS.accentSoft }]}>
-                  <Text style={[styles.typeText, !isStory && { color: COLORS.accent }]}>
-                    {isStory ? 'Guff Story' : 'Problem'}
-                  </Text>
-                </View>
-              </View>
-
-              {coverUrl ? (
                 <TouchableOpacity
-                  onPress={() => setPreviewImageUrl(coverUrl)}
-                  activeOpacity={0.92}
-                  style={styles.coverWrap}
+                  style={styles.menuRow}
+                  onPress={() => {
+                    const target = menuTarget;
+                    setMenuTarget(null);
+                    if (target) setDeleteTarget(target);
+                  }}
                 >
-                  <Image
-                    source={{ uri: coverUrl }}
-                    style={styles.coverImage}
-                    resizeMode="cover"
-                  />
+                  <Ionicons name="trash-outline" size={19} color={COLORS.error} />
+                  <Text style={[styles.menuRowText, { color: COLORS.error }]}>Delete post</Text>
                 </TouchableOpacity>
-              ) : null}
-
-              <Text style={styles.title}>{payload.title}</Text>
-              <Text style={styles.body} numberOfLines={isExpanded ? undefined : 3}>
-                {fullText}
-              </Text>
-              {canExpand ? (
-                <TouchableOpacity
-                  onPress={() =>
-                    setExpandedIds((curr) => ({ ...curr, [item.id]: !isExpanded }))
-                  }
-                  style={styles.readMoreBtn}
-                >
-                  <Text style={styles.readMoreText}>
-                    {isExpanded ? 'Show less' : 'Read more'}
-                  </Text>
-                </TouchableOpacity>
-              ) : null}
-
-              {isStory && payload.collaborationOutcome ? (
-                <View style={styles.outcomeBox}>
-                  <Text style={styles.outcomeLabel}>OUTCOME</Text>
-                  <Text style={styles.outcomeText}>
-                    {payload.collaborationOutcome}
-                  </Text>
-                </View>
-              ) : null}
-
-              <View style={styles.actionsRow}>
-                <TouchableOpacity
-                  onPress={() => toggleReaction(item, 'LIKE')}
-                  style={[
-                    styles.reactionBtn,
-                    item.reactions.myReaction === 'LIKE' && styles.reactionActive,
-                  ]}
-                >
-                  <Ionicons
-                    name={item.reactions.myReaction === 'LIKE' ? 'thumbs-up' : 'thumbs-up-outline'}
-                    size={15}
-                    color={item.reactions.myReaction === 'LIKE' ? COLORS.surface : COLORS.dark}
-                  />
-                  <Text
-                    style={[
-                      styles.reactionText,
-                      item.reactions.myReaction === 'LIKE' && { color: COLORS.surface },
-                    ]}
-                  >
-                    {item.reactions.likes}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={() => toggleReaction(item, 'DISLIKE')}
-                  style={[
-                    styles.reactionBtn,
-                    item.reactions.myReaction === 'DISLIKE' && styles.reactionActive,
-                  ]}
-                >
-                  <Ionicons
-                    name={
-                      item.reactions.myReaction === 'DISLIKE' ? 'thumbs-down' : 'thumbs-down-outline'
-                    }
-                    size={15}
-                    color={item.reactions.myReaction === 'DISLIKE' ? COLORS.surface : COLORS.dark}
-                  />
-                  <Text
-                    style={[
-                      styles.reactionText,
-                      item.reactions.myReaction === 'DISLIKE' && { color: COLORS.surface },
-                    ]}
-                  >
-                    {item.reactions.dislikes}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={() =>
-                    Share.share({ message: `Check out "${payload.title}" on Chiya Puff` })
-                  }
-                  style={styles.reactionBtn}
-                >
-                  <Ionicons name="share-outline" size={15} color={COLORS.dark} />
-                  <Text style={styles.reactionText}>Share</Text>
-                </TouchableOpacity>
-
-                {isMine ? (
-                  <View style={{ marginLeft: 'auto', flexDirection: 'row', gap: 4 }}>
-                    <TouchableOpacity
-                      onPress={() => openEdit(item)}
-                      style={{ padding: 6 }}
-                      accessibilityLabel="Edit post"
-                    >
-                      <Ionicons name="create-outline" size={17} color={COLORS.primary} />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => setDeleteTarget(item)}
-                      style={{ padding: 6 }}
-                      accessibilityLabel="Delete post"
-                    >
-                      <Ionicons name="trash-outline" size={17} color={COLORS.error} />
-                    </TouchableOpacity>
-                  </View>
-                ) : (
+              </>
+            ) : (
+              <>
+                {menuPayload?.author?.id ? (
                   <TouchableOpacity
-                    onPress={() => setReportTarget(item)}
-                    style={{ marginLeft: 'auto', padding: 6 }}
-                    accessibilityLabel="Report post"
+                    style={styles.menuRow}
+                    onPress={() => {
+                      const authorId = menuPayload.author.id;
+                      setMenuTarget(null);
+                      handlePressAuthor(authorId);
+                    }}
                   >
-                    <Ionicons name="flag-outline" size={16} color={COLORS.textSecondary} />
+                    <Ionicons name="person-outline" size={19} color={COLORS.dark} />
+                    <Text style={styles.menuRowText}>View author profile</Text>
                   </TouchableOpacity>
-                )}
-              </View>
-            </View>
+                ) : null}
+                <TouchableOpacity
+                  style={styles.menuRow}
+                  onPress={() => {
+                    const title = menuPayload?.title || 'Cup of Tea';
+                    setMenuTarget(null);
+                    handleShare(title);
+                  }}
+                >
+                  <Ionicons name="share-outline" size={19} color={COLORS.dark} />
+                  <Text style={styles.menuRowText}>Share post</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.menuRow}
+                  onPress={() => {
+                    const target = menuTarget;
+                    setMenuTarget(null);
+                    if (target) setReportTarget(target);
+                  }}
+                >
+                  <Ionicons name="flag-outline" size={19} color={COLORS.error} />
+                  <Text style={[styles.menuRowText, { color: COLORS.error }]}>Report post</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </Pressable>
+      </Modal>
+
+      {/* Comments Sheet */}
+      <FeedCommentsModal
+        visible={commentsTarget !== null}
+        targetType={commentsTarget?.itemType ?? 'STORY'}
+        targetId={commentsTarget?.id ?? null}
+        title={(commentsTarget?.payload as StoryItem & ProblemItem | undefined)?.title || ''}
+        onClose={() => setCommentsTarget(null)}
+        onPressAuthor={handlePressAuthor}
+        onCommentAdded={(targetId) => {
+          setItems((curr) =>
+            curr.map((it) =>
+              it.id === targetId
+                ? { ...it, commentsCount: (it.commentsCount ?? 0) + 1 }
+                : it,
+            ),
+          );
+        }}
+        onCommentDeleted={(targetId, removedCount) => {
+          setItems((curr) =>
+            curr.map((it) =>
+              it.id === targetId
+                ? {
+                    ...it,
+                    commentsCount: Math.max(0, (it.commentsCount ?? 0) - removedCount),
+                  }
+                : it,
+            ),
+          );
+        }}
+        onCommentsLoaded={(targetId, count) => {
+          setItems((curr) =>
+            curr.map((it) =>
+              it.id === targetId ? { ...it, commentsCount: count } : it,
+            ),
           );
         }}
       />
@@ -510,51 +726,22 @@ export function FeedScreen({
         animationType="fade"
         onRequestClose={() => setPreviewImageUrl(null)}
       >
-        <Pressable style={styles.previewBackdrop} onPress={() => setPreviewImageUrl(null)}>
+        <Pressable style={styles.lightboxBackdrop} onPress={() => setPreviewImageUrl(null)}>
+          <TouchableOpacity
+            style={styles.lightboxClose}
+            onPress={() => setPreviewImageUrl(null)}
+          >
+            <Ionicons name="close" size={24} color={COLORS.surface} />
+          </TouchableOpacity>
           {previewImageUrl ? (
             <Image
               source={{ uri: previewImageUrl }}
-              style={styles.previewImage}
+              style={styles.lightboxImage}
               resizeMode="contain"
             />
           ) : null}
         </Pressable>
       </Modal>
-
-      <CustomModal
-        visible={reportTarget !== null}
-        title="Report this post?"
-        message="Our moderation team will review this content against Chiya Puff community guidelines."
-        icon="flag-outline"
-        confirmText="Submit Report"
-        destructive
-        onConfirm={confirmReport}
-        onClose={() => setReportTarget(null)}
-      />
-
-      <CustomModal
-        visible={deleteTarget !== null}
-        title="Delete post?"
-        message="This permanently removes your post from the community feed."
-        icon="trash-outline"
-        confirmText="Delete"
-        destructive
-        loading={deleting}
-        onConfirm={confirmDelete}
-        onClose={() => setDeleteTarget(null)}
-      />
-
-      <CustomModal
-        visible={noticeModal !== null}
-        title={noticeModal?.title || ''}
-        message={noticeModal?.message || ''}
-        icon={noticeModal?.icon || 'information-circle-outline'}
-        confirmText="Okay"
-        cancelText={null}
-        destructive={noticeModal?.destructive}
-        onConfirm={() => setNoticeModal(null)}
-        onClose={() => setNoticeModal(null)}
-      />
 
       <Modal
         visible={editTarget !== null}
@@ -563,9 +750,9 @@ export function FeedScreen({
         onRequestClose={() => setEditTarget(null)}
       >
         <Pressable style={styles.modalBackdrop} onPress={() => setEditTarget(null)}>
-          <Pressable style={styles.editCard} onPress={() => undefined}>
-            <Text style={styles.editHeading}>
-              Edit {editTarget?.itemType === 'STORY' ? 'Guff Story' : 'Problem'}
+          <Pressable style={styles.editModalCard} onPress={() => {}}>
+            <Text style={styles.editModalTitle}>
+              Edit {editTarget?.itemType === 'STORY' ? 'Story' : 'Problem'}
             </Text>
             <Input label="Title" value={editTitle} onChangeText={setEditTitle} />
             <Input
@@ -574,190 +761,257 @@ export function FeedScreen({
               onChangeText={setEditBody}
               multiline
             />
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
               <Button
                 title="Cancel"
                 variant="outline"
                 onPress={() => setEditTarget(null)}
-                style={{ flex: 1, minHeight: 44 }}
+                style={{ flex: 1 }}
               />
               <Button
                 title="Save"
-                loading={savingEdit}
                 onPress={saveEdit}
-                style={{ flex: 1, minHeight: 44 }}
+                loading={savingEdit}
+                style={{ flex: 1 }}
               />
             </View>
           </Pressable>
         </Pressable>
       </Modal>
+
+      <CustomModal
+        visible={deleteTarget !== null}
+        title="Delete post?"
+        message="This will permanently remove your post from the feed."
+        icon="trash-outline"
+        destructive
+        confirmText={deleting ? 'Deleting...' : 'Delete'}
+        cancelText="Cancel"
+        onConfirm={confirmDelete}
+        onClose={() => setDeleteTarget(null)}
+      />
+
+      <CustomModal
+        visible={reportTarget !== null}
+        title="Report content?"
+        message="Flag this post for moderation review?"
+        icon="flag-outline"
+        destructive
+        confirmText="Report"
+        cancelText="Cancel"
+        onConfirm={confirmReport}
+        onClose={() => setReportTarget(null)}
+      />
+
+      <CustomModal
+        visible={noticeModal !== null}
+        title={noticeModal?.title || ''}
+        message={noticeModal?.message || ''}
+        icon={noticeModal?.icon}
+        destructive={noticeModal?.destructive}
+        confirmText="OK"
+        cancelText={null}
+        onConfirm={() => setNoticeModal(null)}
+        onClose={() => setNoticeModal(null)}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  headerBlock: {
-    paddingHorizontal: SPACING.md,
-    paddingTop: 6,
+  headerOuter: {
+    backgroundColor: COLORS.background,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    paddingTop: SPACING.md,
     paddingBottom: 10,
+    paddingHorizontal: SPACING.md,
   },
-  kicker: { fontFamily: FONTS.sansBold, fontSize: 11, letterSpacing: 1, color: COLORS.accent },
-  pageTitle: { ...TYPOGRAPHY.h1, color: COLORS.dark, marginTop: 4, marginBottom: 12 },
-  controlsRow: {
+  headerInner: {
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+  },
+  headerTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    justifyContent: 'space-between',
+    gap: 12,
   },
-  segmented: {
+  headerTitleCol: {
     flex: 1,
-    flexDirection: 'row',
-    backgroundColor: COLORS.surface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 3,
+    minWidth: 0,
   },
-  segBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 9,
-    alignItems: 'center',
+  kicker: {
+    fontFamily: FONTS.sansBold,
+    fontSize: 10,
+    letterSpacing: 1.2,
+    color: COLORS.accent,
+    marginBottom: 2,
   },
-  segBtnActive: { backgroundColor: COLORS.primary },
-  segText: { fontFamily: FONTS.sansSemiBold, fontSize: 13, color: COLORS.textSecondary },
+  pageTitle: {
+    fontFamily: FONTS.displaySemiBold,
+    fontSize: 22,
+    lineHeight: 28,
+    color: COLORS.dark,
+  },
   shareStoryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.primary,
+    gap: 5,
     paddingHorizontal: 14,
-    height: 40,
+    height: 38,
     borderRadius: 12,
+    backgroundColor: COLORS.primary,
+    flexShrink: 0,
   },
   shareStoryText: {
     fontFamily: FONTS.sansSemiBold,
     fontSize: 13,
     color: COLORS.surface,
   },
-  list: { paddingHorizontal: SPACING.md, paddingBottom: 110 },
-  articleCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 18,
-    marginTop: 14,
-  },
-  authorRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
-  authorTap: { flex: 1, flexDirection: 'row', alignItems: 'center', marginRight: 8 },
-  authorNameRow: { flexDirection: 'row', alignItems: 'center' },
-  authorName: { fontFamily: FONTS.sansBold, fontSize: 15, color: COLORS.dark, flexShrink: 1 },
-  meta: { ...TYPOGRAPHY.caption, color: COLORS.textSecondary, marginTop: 2 },
-  typePill: {
-    backgroundColor: COLORS.successSoft,
-    paddingHorizontal: 10,
-    height: 24,
-    borderRadius: RADIUS.pill,
+  searchBar: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  typeText: {
-    fontFamily: FONTS.sansBold,
-    fontSize: 11,
-    lineHeight: 13,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-    color: COLORS.success,
-  },
-  coverWrap: {
-    width: '100%',
-    aspectRatio: 1,
-    borderRadius: 16,
-    marginBottom: 14,
-    backgroundColor: COLORS.background,
-    overflow: 'hidden',
-  },
-  coverImage: {
-    width: '100%',
-    height: '100%',
-  },
-  title: {
-    fontFamily: FONTS.displaySemiBold,
-    fontSize: 19.5,
-    lineHeight: 26,
-    color: COLORS.dark,
-  },
-  body: {
-    ...TYPOGRAPHY.body,
-    fontSize: 14.5,
-    lineHeight: 21.5,
-    color: COLORS.textSecondary,
-    marginTop: 7,
-  },
-  readMoreBtn: {
-    marginTop: 8,
-    alignSelf: 'flex-start',
-    paddingVertical: 4,
-    paddingHorizontal: 11,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.primarySoft,
-  },
-  readMoreText: {
-    fontFamily: FONTS.sansSemiBold,
-    fontSize: 12.5,
-    color: COLORS.primary,
-  },
-  outcomeBox: {
+    gap: 8,
     marginTop: 12,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    height: 42,
     borderRadius: 12,
-    borderLeftWidth: 3,
-    borderLeftColor: COLORS.accent,
-    backgroundColor: COLORS.background,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
-  outcomeLabel: {
-    fontFamily: FONTS.sansBold,
-    fontSize: 10,
-    letterSpacing: 0.8,
-    color: COLORS.accent,
-    marginBottom: 2,
-  },
-  outcomeText: {
-    fontFamily: FONTS.sansMedium,
-    fontSize: 13,
-    lineHeight: 18.5,
+  searchInput: {
+    flex: 1,
+    fontFamily: FONTS.sansRegular,
+    fontSize: 14,
     color: COLORS.dark,
   },
-  actionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 14,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+  tabsRow: {
     gap: 8,
+    marginTop: 12,
   },
-  reactionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    height: 32,
+  tabPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
     borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
-  reactionActive: { backgroundColor: COLORS.primary },
-  reactionText: {
+  tabPillActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  tabText: {
     fontFamily: FONTS.sansSemiBold,
     fontSize: 13,
-    lineHeight: 15,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
     color: COLORS.dark,
+  },
+  tabTextActive: {
+    color: COLORS.surface,
+  },
+  filtersRow: {
+    gap: 8,
+    marginTop: 8,
+  },
+  filterChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: 'transparent',
+  },
+  filterChipActive: {
+    backgroundColor: COLORS.primarySoft,
+  },
+  filterText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 12,
+    color: COLORS.textSecondary,
+  },
+  filterTextActive: {
+    fontFamily: FONTS.sansSemiBold,
+    color: COLORS.primary,
+  },
+  list: {
+    padding: SPACING.md,
+    paddingBottom: 110,
+  },
+  paginationWrap: {
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+  },
+  skeletonWrap: {
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+  },
+  emptyWrap: {
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+  },
+  errorStateWrap: {
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+    alignItems: 'center',
+  },
+  retryBtn: {
+    minWidth: 120,
+    marginTop: 12,
+  },
+  menuBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(28, 25, 23, 0.45)',
+    justifyContent: 'flex-end',
+    padding: SPACING.md,
+  },
+  menuSheet: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 20,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+  },
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 8,
+  },
+  menuRowText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 15,
+    color: COLORS.dark,
+  },
+  lightboxBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(12, 12, 12, 0.94)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  lightboxClose: {
+    position: 'absolute',
+    top: 48,
+    right: 20,
+    zIndex: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lightboxImage: {
+    width: '94%',
+    height: '80%',
   },
   modalBackdrop: {
     flex: 1,
@@ -765,27 +1019,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: SPACING.lg,
   },
-  editCard: {
+  editModalCard: {
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: SPACING.lg,
-  },
-  editHeading: {
-    ...TYPOGRAPHY.h2,
-    color: COLORS.dark,
-    marginBottom: 14,
-  },
-  previewBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.92)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 16,
-  },
-  previewImage: {
+    padding: SPACING.md,
     width: '100%',
-    height: '80%',
+    maxWidth: 520,
+    alignSelf: 'center',
+  },
+  editModalTitle: {
+    ...TYPOGRAPHY.h3,
+    color: COLORS.dark,
+    marginBottom: 12,
   },
 });

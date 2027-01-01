@@ -20,7 +20,7 @@ export default function OverviewPage() {
     ? [
         { label: 'Total Members', value: stats.totalUsers },
         { label: 'Active Accounts', value: stats.activeUsers },
-        { label: 'Chiya Proposals', value: stats.totalProposals },
+        { label: 'Tea Proposals', value: stats.totalProposals },
         { label: 'Scheduled Meetups', value: stats.confirmedMeetups },
         { label: 'Completed Guffs', value: stats.completedMeetups },
         { label: 'Open Problems', value: stats.openProblems },
@@ -34,7 +34,7 @@ export default function OverviewPage() {
       <div className="mb-6">
         <h1 className="font-display text-2xl font-semibold text-dark">Platform Overview</h1>
         <p className="mt-1 text-sm text-secondary">
-          Live operational metrics across Chiya Puff networking, meetups, and trust.
+          Live operational metrics across Cup of Tea networking, meetups, and trust.
         </p>
       </div>
 

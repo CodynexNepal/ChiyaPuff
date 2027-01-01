@@ -12,17 +12,16 @@ import {
   View,
 } from 'react-native';
 import * as Location from 'expo-location';
-import { Ionicons } from '@expo/vector-icons';
+import { Feather, Ionicons } from '@expo/vector-icons';
 import { PermissionModal } from '../components/PermissionModal';
 import { PaginationBar } from '../components/PaginationBar';
-import { PresenceBadge } from '../components/PresenceBadge';
 import { EmptyState } from '../components/UI';
 import { CardListSkeleton } from '../components/Skeleton';
 import { api, resolveMediaUrl } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import { useRealtimeStore } from '../store/realtimeStore';
 import { COLORS, FONTS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../theme/tokens';
-import { UserProfile } from '../types';
+import { SynergyMatch, UserProfile } from '../types';
 
 const QUICK_FILTERS = ['All', 'Kathmandu', 'Startups', 'FinTech', 'SaaS', 'Design'];
 
@@ -33,6 +32,8 @@ export function DiscoverScreen({
 }) {
   const me = useAuthStore((s) => s.user);
   const [people, setPeople] = useState<UserProfile[]>([]);
+  const [synergyMatches, setSynergyMatches] = useState<SynergyMatch[]>([]);
+  const [synergyLoading, setSynergyLoading] = useState(true);
   const [q, setQ] = useState('');
   const [activeChip, setActiveChip] = useState('All');
   const [nearby, setNearby] = useState(false);
@@ -47,6 +48,33 @@ export function DiscoverScreen({
   const [followingId, setFollowingId] = useState<string | null>(null);
   const listRef = useRef<FlatList<UserProfile>>(null);
   const discoverVersion = useRealtimeStore((s) => s.versions.discover);
+
+  const loadSynergy = useCallback(async () => {
+    setSynergyLoading(true);
+    try {
+      const res = await api.get('/discover/synergy', {
+        params: {
+          limit: 6,
+          ...(nearbyCoords ? { lat: nearbyCoords.lat, lng: nearbyCoords.lng } : {}),
+        },
+      });
+      const raw = res.data?.data;
+      setSynergyMatches(Array.isArray(raw) ? raw : []);
+    } catch {
+      setSynergyMatches([]);
+    } finally {
+      setSynergyLoading(false);
+    }
+  }, [nearbyCoords]);
+
+  const dismissMatch = async (targetId: string) => {
+    setSynergyMatches((prev) => prev.filter((m) => m.id !== targetId));
+    try {
+      await api.post(`/discover/dismiss/${targetId}`);
+    } catch {
+      // keep optimistic dismiss
+    }
+  };
 
   const loadPeople = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -128,6 +156,10 @@ export function DiscoverScreen({
     void loadPeople();
   }, [loadPeople, discoverVersion]);
 
+  useEffect(() => {
+    void loadSynergy();
+  }, [loadSynergy, discoverVersion]);
+
   const firstName = me?.profile?.fullName?.split(' ')[0] || 'Friend';
 
   const toggleFollow = async (person: UserProfile) => {
@@ -169,7 +201,7 @@ export function DiscoverScreen({
           onChangeText={setQ}
           onSubmitEditing={() => loadPeople()}
           returnKeyType="search"
-          placeholder="Search founders, skills, topics..."
+          placeholder="Search founders, skills, topics"
           placeholderTextColor={COLORS.textSecondary}
           style={styles.searchInput}
         />
@@ -224,6 +256,100 @@ export function DiscoverScreen({
         })}
       </ScrollView>
 
+      {/* Recommended for Tea */}
+      {synergyLoading || synergyMatches.length > 0 ? (
+        <View style={styles.synergySection}>
+          <View style={styles.synergyHeaderRow}>
+            <Text style={styles.synergyTitle}>Recommended for Tea</Text>
+            <Text style={styles.synergySubtitle}>Best fit</Text>
+          </View>
+
+          {synergyLoading ? (
+            <ActivityIndicator size="small" color={COLORS.primary} style={{ marginVertical: 16 }} />
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.synergyRow}
+            >
+              {synergyMatches.map((match) => (
+                <TouchableOpacity
+                  key={match.id}
+                  activeOpacity={0.9}
+                  onPress={() => navigation.navigate('UserProfile', { userId: match.id })}
+                  style={[styles.synergyCard, SHADOWS.sm]}
+                >
+                  <View style={styles.synergyTop}>
+                    <View style={styles.synergyAvatarWrap}>
+                      {match.avatarUrl ? (
+                        <Image
+                          source={{ uri: resolveMediaUrl(match.avatarUrl) }}
+                          style={styles.synergyAvatar}
+                        />
+                      ) : (
+                        <View style={styles.synergyAvatarFallback}>
+                          <Text style={styles.synergyAvatarText}>
+                            {match.fullName
+                              .split(' ')
+                              .filter(Boolean)
+                              .map((p) => p[0])
+                              .join('')
+                              .slice(0, 2)
+                              .toUpperCase()}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                    <View style={styles.synergyMeta}>
+                      <Text style={styles.synergyName}>
+                        {match.fullName}
+                      </Text>
+                      <Text style={styles.synergyRole}>
+                        {match.profession || 'Builder'}
+                        {match.city ? ` · ${match.city}` : ''}
+                      </Text>
+                    </View>
+                    <View style={styles.synergyBadge}>
+                      <Text style={styles.synergyBadgeText}>{match.synergyScore}%</Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => void dismissMatch(match.id)}
+                      hitSlop={8}
+                      accessibilityLabel="Dismiss suggestion"
+                    >
+                      <Ionicons name="close" size={16} color={COLORS.textSecondary} />
+                    </TouchableOpacity>
+                  </View>
+
+                  <Text style={styles.synergyReasonSingle}>
+                    {match.matchReasons[0] || 'Complementary skills & shared interests'}
+                  </Text>
+
+                  <TouchableOpacity
+                    style={styles.synergyInviteBtn}
+                    activeOpacity={0.85}
+                    onPress={() =>
+                      navigation.navigate('CreateProposal', {
+                        recipientId: match.id,
+                        recipientName: match.fullName,
+                        problemId: match.matchedProblemId ?? undefined,
+                        prefillTitle: match.matchedProblemTitle
+                          ? `Tea on: ${match.matchedProblemTitle.slice(0, 42)}`
+                          : `Tea with ${match.fullName.split(' ')[0]}`,
+                        prefillTopic: match.interests[0] || 'Startups & Entrepreneurship',
+                        prefillMessage: match.suggestedIcebreaker,
+                      })
+                    }
+                  >
+                    <Text style={styles.synergyInviteText}>Invite to Chiya</Text>
+                  </TouchableOpacity>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
+        </View>
+      ) : null}
+
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Directory</Text>
         <Text style={styles.sectionCount}>
@@ -253,7 +379,15 @@ export function DiscoverScreen({
           />
         }
         contentContainerStyle={styles.list}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadPeople(true)} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              void loadPeople(true);
+              void loadSynergy();
+            }}
+          />
+        }
         ListEmptyComponent={
           loading ? (
             <CardListSkeleton count={4} />
@@ -261,7 +395,7 @@ export function DiscoverScreen({
             <EmptyState
               icon="people-outline"
               title="No matching members yet"
-              subtitle="Ensure your backend is running or try another topic filter."
+              subtitle="Try another topic filter or check your internet connection."
             />
           )
         }
@@ -276,17 +410,20 @@ export function DiscoverScreen({
             .join('')
             .slice(0, 2)
             .toUpperCase();
-          const tags = [...skills.slice(0, 2), ...interests.slice(0, 2)].slice(0, 3);
+          const tags = [...skills.slice(0, 2), ...interests.filter((i) => !skills.slice(0, 2).includes(i)).slice(0, 1)].slice(0, 3);
           const extraCount = Math.max(0, skills.length + interests.length - tags.length);
           const avatarUri = resolveMediaUrl(item.avatarUrl);
+          const subtitleParts = [
+            item.profession || 'Builder',
+            item.distanceKm != null ? `${item.distanceKm} km away` : item.city,
+          ].filter(Boolean);
 
           return (
             <TouchableOpacity
-              activeOpacity={0.92}
+              activeOpacity={0.9}
               onPress={() => navigation.navigate('UserProfile', { userId: item.id })}
               style={[styles.rowCard, SHADOWS.sm]}
             >
-              {/* Modern Profile Header */}
               <View style={styles.rowTop}>
                 <View style={styles.avatarContainer}>
                   {avatarUri ? (
@@ -300,38 +437,31 @@ export function DiscoverScreen({
                       <Text style={styles.squareAvatarText}>{initials || 'CP'}</Text>
                     </View>
                   )}
-                  {item.isVerifiedProfile ? (
-                    <View style={styles.verifiedBadge}>
-                      <Ionicons name="checkmark" size={10} color={COLORS.surface} />
-                    </View>
-                  ) : null}
+                  {item.isOnline ? <View style={styles.onlineDot} /> : null}
                 </View>
 
-                <View style={{ flex: 1, marginLeft: 13, marginRight: 10 }}>
-                  <Text style={styles.name}>
-                    {item.fullName}
-                  </Text>
-                  <Text style={styles.meta}>
-                    {item.profession || 'Builder & Member'}
-                  </Text>
-                  <View style={[styles.locationRow, { gap: 8, flexWrap: 'wrap' }]}>
-                    <PresenceBadge isOnline={item.isOnline} />
-                    {item.distanceKm != null ? (
-                      <View style={styles.distanceTag}>
-                        <Ionicons name="navigate" size={10} color={COLORS.primary} />
-                        <Text style={styles.distanceTagText}>{item.distanceKm} km away</Text>
-                      </View>
-                    ) : item.city ? (
-                      <View style={styles.cityTag}>
-                        <Ionicons name="location-outline" size={11} color={COLORS.textSecondary} />
-                        <Text style={styles.cityTagText}>{item.city}</Text>
-                      </View>
+                <View style={styles.headerTextCol}>
+                  <View style={styles.nameRow}>
+                    <Text style={styles.name}>
+                      {item.fullName}
+                    </Text>
+                    {item.isVerifiedProfile ? (
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={15}
+                        color={COLORS.success}
+                      />
                     ) : null}
                   </View>
+                  <Text style={styles.meta}>
+                    {subtitleParts.join(' · ')}
+                  </Text>
                 </View>
 
                 <View style={styles.guffBadge}>
-                  <Ionicons name="cafe" size={12} color={COLORS.accent} />
+                  <View style={styles.guffIconBox}>
+                    <Feather name="coffee" size={14} color={COLORS.primary} />
+                  </View>
                   <Text style={styles.guffCount}>{item.completedGuffsCount}</Text>
                 </View>
               </View>
@@ -342,7 +472,6 @@ export function DiscoverScreen({
                 </Text>
               ) : null}
 
-              {/* Sleek Skill & Interest Pills */}
               {tags.length > 0 ? (
                 <View style={styles.tagsRow}>
                   {tags.map((tag, idx) => (
@@ -351,9 +480,7 @@ export function DiscoverScreen({
                     </View>
                   ))}
                   {extraCount > 0 ? (
-                    <View style={styles.tagPillMuted}>
-                      <Text style={styles.tagPillMutedText}>+{extraCount}</Text>
-                    </View>
+                    <Text style={styles.extraTagsText}>+{extraCount}</Text>
                   ) : null}
                 </View>
               ) : null}
@@ -404,7 +531,7 @@ export function DiscoverScreen({
                   activeOpacity={0.88}
                 >
                   <Ionicons name="cafe-outline" size={15} color={COLORS.surface} />
-                  <Text style={styles.inviteBtnText}>Ask for Chiya</Text>
+                  <Text style={styles.inviteBtnText}>Ask for Tea</Text>
                 </TouchableOpacity>
               </View>
             </TouchableOpacity>
@@ -424,7 +551,7 @@ export function DiscoverScreen({
         subtitle={
           locationPrompt === 'denied'
             ? 'Location access is currently turned off. Enable it in device settings or add your city in Profile.'
-            : 'Chiya Puff uses your approximate area to suggest nearby founders and builders open for a cup of chiya.'
+            : 'Cup of Tea uses your approximate area to suggest nearby founders and builders open for a cup of tea.'
         }
         bullets={[
           'Only approximate distance (~1.1 km) is shown—never your exact GPS pin.',
@@ -522,21 +649,33 @@ const styles = StyleSheet.create({
   sectionCount: { fontSize: 12, fontWeight: '600', color: COLORS.textSecondary },
   rowCard: {
     backgroundColor: COLORS.surface,
-    borderRadius: 20,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 16,
-    marginTop: 14,
+    padding: 20,
+    marginTop: 12,
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
   },
   rowTop: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    gap: 12,
+  },
+  headerTextCol: {
+    flex: 1,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
   avatarContainer: { position: 'relative' },
   squareAvatar: {
     width: 48,
     height: 48,
-    borderRadius: 16,
+    borderRadius: 14,
     backgroundColor: COLORS.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -544,89 +683,57 @@ const styles = StyleSheet.create({
   squareAvatarImg: {
     width: 48,
     height: 48,
-    borderRadius: 16,
-    backgroundColor: COLORS.background,
+    borderRadius: 14,
+    backgroundColor: COLORS.surfaceMuted,
   },
   squareAvatarText: {
     fontFamily: FONTS.sansBold,
     fontSize: 16,
     color: COLORS.surface,
   },
-  verifiedBadge: {
+  onlineDot: {
     position: 'absolute',
-    right: -3,
-    bottom: -3,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    right: -2,
+    bottom: -2,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
     backgroundColor: COLORS.success,
     borderWidth: 2,
     borderColor: COLORS.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   name: { ...TYPOGRAPHY.h3, color: COLORS.dark, flexShrink: 1 },
-  presenceBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: RADIUS.pill,
-  },
-  presenceBadgeActive: { backgroundColor: COLORS.successSoft },
-  presenceBadgeInactive: {
-    backgroundColor: COLORS.background,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  presenceDot: { width: 6, height: 6, borderRadius: 3 },
-  presenceBadgeText: { fontFamily: FONTS.sansBold, fontSize: 10 },
   meta: {
-    fontFamily: FONTS.sansMedium,
+    fontFamily: FONTS.sansRegular,
     fontSize: 13,
     color: COLORS.textSecondary,
     marginTop: 2,
-  },
-  locationRow: { flexDirection: 'row', alignItems: 'center', marginTop: 5 },
-  distanceTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.primarySoft,
-  },
-  distanceTagText: {
-    fontFamily: FONTS.sansSemiBold,
-    fontSize: 11,
-    color: COLORS.primary,
-  },
-  cityTag: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  cityTagText: {
-    fontFamily: FONTS.sansRegular,
-    fontSize: 11.5,
-    color: COLORS.textSecondary,
   },
   guffBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    paddingHorizontal: 9,
-    height: 26,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.accentSoft,
-    flexShrink: 0,
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignSelf: 'center',
+  },
+  guffIconBox: {
+    height: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   guffCount: {
-    fontFamily: FONTS.sansBold,
-    fontSize: 12,
-    lineHeight: 14,
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 14,
+    lineHeight: 16,
     includeFontPadding: false,
-    textAlignVertical: 'center',
-    color: COLORS.accent,
+    fontVariant: ['tabular-nums'],
+    color: COLORS.primary,
   },
   bio: {
     ...TYPOGRAPHY.body,
@@ -637,40 +744,30 @@ const styles = StyleSheet.create({
   tagsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    alignItems: 'center',
+    gap: 8,
     marginTop: 12,
   },
   tagPill: {
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.background,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    borderRadius: 8,
+    backgroundColor: COLORS.surfaceMuted,
   },
   tagPillText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 11.5,
+    fontSize: 12,
     color: COLORS.dark,
   },
-  tagPillMuted: {
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.background,
-  },
-  tagPillMutedText: {
+  extraTagsText: {
     fontFamily: FONTS.sansSemiBold,
-    fontSize: 11.5,
+    fontSize: 12,
     color: COLORS.textSecondary,
   },
   rowFooter: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 14,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    marginTop: 16,
     gap: 10,
   },
   followBtn: {
@@ -679,11 +776,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    height: 40,
+    height: 42,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.background,
+    backgroundColor: COLORS.surface,
   },
   followBtnActive: {
     borderColor: COLORS.primary,
@@ -701,13 +798,13 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
   },
   inviteBtn: {
-    flex: 1.35,
+    flex: 1.4,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     backgroundColor: COLORS.primary,
-    height: 40,
+    height: 42,
     borderRadius: 12,
   },
   inviteBtnText: {
@@ -716,6 +813,113 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     includeFontPadding: false,
     textAlignVertical: 'center',
+    color: COLORS.surface,
+  },
+  synergySection: {
+    marginTop: 8,
+    marginBottom: 16,
+  },
+  synergyHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  synergyTitle: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 14,
+    color: COLORS.dark,
+  },
+  synergySubtitle: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 12,
+    color: COLORS.textSecondary,
+  },
+  synergyRow: {
+    gap: 12,
+    paddingRight: 4,
+  },
+  synergyCard: {
+    width: 264,
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 16,
+  },
+  synergyTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  synergyAvatarWrap: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    overflow: 'hidden',
+  },
+  synergyAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+  },
+  synergyAvatarFallback: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: COLORS.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  synergyAvatarText: {
+    fontFamily: FONTS.sansBold,
+    fontSize: 13,
+    color: COLORS.primary,
+  },
+  synergyMeta: {
+    flex: 1,
+  },
+  synergyName: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 14.5,
+    color: COLORS.dark,
+  },
+  synergyRole: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginTop: 2,
+  },
+  synergyBadge: {
+    backgroundColor: COLORS.primarySoft,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  synergyBadgeText: {
+    fontFamily: FONTS.sansBold,
+    fontSize: 12,
+    color: COLORS.primary,
+  },
+  synergyReasonSingle: {
+    marginTop: 12,
+    fontFamily: FONTS.sansRegular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: COLORS.textSecondary,
+    minHeight: 36,
+  },
+  synergyInviteBtn: {
+    marginTop: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.primary,
+    height: 38,
+    borderRadius: 10,
+  },
+  synergyInviteText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 13,
     color: COLORS.surface,
   },
 });

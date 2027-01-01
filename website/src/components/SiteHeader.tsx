@@ -34,18 +34,18 @@ export function SiteHeader() {
         <a
           href="#"
           className="group flex shrink-0 items-center gap-3"
-          aria-label="Chiya Puff home"
+          aria-label="Cup of Tea home"
         >
           <img
             src="/logo.png"
-            alt="Chiya Puff logo"
+            alt="Cup of Tea logo"
             width={40}
             height={40}
             className="h-9 w-9 rounded-xl border border-sand bg-white object-cover shadow-sm transition-transform duration-200 group-hover:scale-[1.03] sm:h-10 sm:w-10"
           />
           <div className="flex flex-col">
             <span className="font-display text-lg font-bold leading-none tracking-tight text-ink sm:text-xl">
-              Chiya Puff
+              Cup of Tea
             </span>
             <span className="mt-1 hidden text-[11px] font-medium leading-none text-ink/55 sm:block">
               Ideas, Startups and Collaboration
@@ -73,7 +73,7 @@ export function SiteHeader() {
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <a
             href="/base.apk"
-            download="Chiya-Puff.apk"
+            download="Cup-of-Tea.apk"
             className="inline-flex items-center gap-1.5 rounded-full bg-espresso px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-chai sm:px-5 sm:py-2.5 sm:text-sm"
           >
             Get the app
@@ -114,7 +114,7 @@ export function SiteHeader() {
           <div className="mt-3 border-t border-sand pt-3">
             <a
               href="/base.apk"
-              download="Chiya-Puff.apk"
+              download="Cup-of-Tea.apk"
               onClick={() => setMenuOpen(false)}
               className="flex w-full items-center justify-center gap-1.5 rounded-full bg-espresso px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-chai"
             >

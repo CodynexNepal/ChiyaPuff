@@ -13,16 +13,30 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
-import { Avatar, Button, Card, Tag } from '../components/UI';
+import { Avatar, Button, Card, Input } from '../components/UI';
 import { CustomModal } from '../components/CustomModal';
 import { NotificationPrefsModal } from '../components/NotificationPrefsModal';
-import { PresenceBadge } from '../components/PresenceBadge';
 import { ProfileSkeleton } from '../components/Skeleton';
 import { api, uploadMultipart } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import { useMessagingStore } from '../store/messagingStore';
 import { COLORS, FONTS, RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens';
 import { UserProfile } from '../types';
+
+function formatPresenceText(isOnline?: boolean, lastSeenAt?: string | null): string {
+  if (isOnline) return 'Active now';
+  if (!lastSeenAt) return 'Offline';
+  const diffMs = Date.now() - new Date(lastSeenAt).getTime();
+  if (!Number.isFinite(diffMs) || diffMs < 0) return 'Offline';
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return 'Active just now';
+  if (mins < 60) return `Active ${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `Active ${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `Active ${days}d ago`;
+  return 'Offline';
+}
 
 export function ProfileScreen({
   route,
@@ -54,6 +68,17 @@ export function ProfileScreen({
   const [followListItems, setFollowListItems] = useState<
     Array<{ id: string; fullName: string; profession?: string | null }>
   >([]);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editGoal, setEditGoal] = useState('');
+  const [editAvailability, setEditAvailability] = useState('');
+  const [editBio, setEditBio] = useState('');
+  const [editOffered, setEditOffered] = useState('');
+  const [editWanted, setEditWanted] = useState('');
+  const [reputation, setReputation] = useState<{
+    summary: { meetupsKept: number; helpConfirmed: number; projectsShipped: number };
+    evidence: Array<{ id: string; type: string; evidence: string }>;
+  } | null>(null);
 
   const loadProfile = useCallback(async () => {
     if (!targetUserId) return;
@@ -64,6 +89,10 @@ export function ProfileScreen({
     try {
       const res = await api.get(isOwn ? '/profiles/me' : `/profiles/${targetUserId}`);
       setProfile(res.data.data);
+      const repRes = await api.get(`/reputation/${res.data.data.id}`).catch(() => null);
+      if (repRes?.data?.data) {
+        setReputation(repRes.data.data);
+      }
     } catch {
       if (isOwn && me?.profile) setProfile(me.profile);
     }
@@ -207,16 +236,39 @@ export function ProfileScreen({
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ padding: SPACING.md, paddingBottom: 110 }}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.scrollContent}
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={styles.centeredContent}>
       <Card style={styles.heroCard}>
         <TouchableOpacity
           activeOpacity={isOwn ? 0.85 : 1}
           onPress={isOwn ? uploadAvatar : undefined}
           disabled={!isOwn || uploadingAvatar}
-          style={{ position: 'relative' }}
+          style={styles.avatarWrap}
         >
-          <Avatar name={profile.fullName} uri={profile.avatarUrl} size={76} />
-          {isOwn ? (
+          <Avatar name={profile.fullName} uri={profile.avatarUrl} size={84} />
+          {reputation &&
+      (reputation.summary.meetupsKept > 0 ||
+        reputation.summary.helpConfirmed > 0 ||
+        reputation.summary.projectsShipped > 0) ? (
+        <Card style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Verified Evidence</Text>
+          <Text style={styles.bio}>
+            {reputation.summary.meetupsKept} meetups kept · {reputation.summary.helpConfirmed}{' '}
+            help confirmed · {reputation.summary.projectsShipped} projects shipped
+          </Text>
+          {reputation.evidence.slice(0, 3).map((ev) => (
+            <Text key={ev.id} style={[styles.verifyText, { color: COLORS.textSecondary, marginTop: 6 }]}>
+              • {ev.evidence}
+            </Text>
+          ))}
+        </Card>
+      ) : null}
+
+      {isOwn ? (
             <View style={styles.avatarEditBadge}>
               {uploadingAvatar ? (
                 <ActivityIndicator size="small" color={COLORS.surface} />
@@ -224,8 +276,11 @@ export function ProfileScreen({
                 <Ionicons name="camera" size={13} color={COLORS.surface} />
               )}
             </View>
+          ) : profile.isOnline ? (
+            <View style={styles.avatarOnlineDot} />
           ) : null}
         </TouchableOpacity>
+
         <View style={styles.nameRow}>
           <Text style={styles.name}>{profile.fullName}</Text>
           {profile.isVerifiedProfile ? (
@@ -237,20 +292,44 @@ export function ProfileScreen({
             />
           ) : null}
         </View>
-        {!isOwn ? (
-          <View style={{ marginTop: 6 }}>
-            <PresenceBadge
-              isOnline={profile.isOnline}
-              labelOnline="Active now"
-              labelOffline="Inactive"
-              size="md"
-            />
-          </View>
-        ) : null}
+
         <Text style={styles.meta}>
-          {profile.profession || 'Member'}
+          {profile.profession || 'Builder & Member'}
           {profile.city ? ` · ${profile.city}` : ''}
         </Text>
+
+        {(profile.verificationChecks?.length ?? 0) > 0 ? (
+          <View style={styles.verifyRow}>
+            <Ionicons name="shield-checkmark-outline" size={13} color={COLORS.success} />
+            <Text style={styles.verifyText}>
+              {profile.verificationChecks!.join(' · ')}
+            </Text>
+          </View>
+        ) : null}
+
+        {!isOwn ? (
+          <View
+            style={[
+              styles.presenceChip,
+              profile.isOnline ? styles.presenceChipOnline : styles.presenceChipOffline,
+            ]}
+          >
+            <View
+              style={[
+                styles.presenceDot,
+                { backgroundColor: profile.isOnline ? COLORS.success : COLORS.textSecondary },
+              ]}
+            />
+            <Text
+              style={[
+                styles.presenceChipText,
+                { color: profile.isOnline ? COLORS.success : COLORS.textSecondary },
+              ]}
+            >
+              {formatPresenceText(profile.isOnline, profile.lastSeenAt)}
+            </Text>
+          </View>
+        ) : null}
 
         <View style={styles.statsBar}>
           <View style={styles.statBox}>
@@ -278,21 +357,119 @@ export function ProfileScreen({
         </View>
       </Card>
 
-      {profile.bio ? (
-        <Card>
-          <Text style={styles.sectionTitle}>About</Text>
-          <Text style={styles.bio}>{profile.bio}</Text>
+      {!isOwn ? (
+        <View style={styles.memberActionBar}>
+          <Button
+            title="Ask for Tea"
+            onPress={() =>
+              navigation.navigate('CreateProposal', {
+                recipientId: profile.id,
+                recipientName: profile.fullName,
+              })
+            }
+            style={styles.primaryActionBtn}
+          />
+          <Button
+            title="Message"
+            icon="chatbubble-ellipses-outline"
+            variant="soft"
+            loading={chatLoading}
+            onPress={async () => {
+              if (chatLoading) return;
+              setChatLoading(true);
+              try {
+                const conversationId = await openDirectChat(profile.id);
+                if (conversationId) {
+                  navigation.navigate('ChatThread', {
+                    conversationId,
+                    title: profile.fullName,
+                  });
+                }
+              } catch {
+                // Handled gracefully
+              } finally {
+                setChatLoading(false);
+              }
+            }}
+            style={styles.secondaryActionBtn}
+          />
+          <TouchableOpacity
+            style={[styles.followIconBtn, profile.isFollowing && styles.followIconBtnActive]}
+            onPress={toggleFollow}
+            disabled={followLoading}
+            activeOpacity={0.8}
+            accessibilityLabel={profile.isFollowing ? 'Unfollow' : 'Follow'}
+          >
+            {followLoading ? (
+              <ActivityIndicator
+                size="small"
+                color={profile.isFollowing ? COLORS.primary : COLORS.dark}
+              />
+            ) : (
+              <Ionicons
+                name={profile.isFollowing ? 'checkmark' : 'person-add-outline'}
+                size={19}
+                color={profile.isFollowing ? COLORS.primary : COLORS.dark}
+              />
+            )}
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {profile.bio || profile.currentGoal || profile.availability ? (
+        <Card style={styles.sectionCard}>
+          {profile.currentGoal ? (
+            <View style={{ marginBottom: profile.bio || profile.availability ? 12 : 0 }}>
+              <Text style={styles.sectionTitle}>Current Goal</Text>
+              <Text style={styles.bio}>{profile.currentGoal}</Text>
+            </View>
+          ) : null}
+          {profile.availability ? (
+            <View style={{ marginBottom: profile.bio ? 12 : 0 }}>
+              <Text style={styles.sectionTitle}>Availability</Text>
+              <Text style={styles.bio}>{profile.availability}</Text>
+            </View>
+          ) : null}
+          {profile.bio ? (
+            <View>
+              <Text style={styles.sectionTitle}>About</Text>
+              <Text style={styles.bio}>{profile.bio}</Text>
+            </View>
+          ) : null}
         </Card>
       ) : null}
 
-      {((profile.skills?.length ?? 0) > 0 || (profile.interests?.length ?? 0) > 0) && (
-        <Card>
+      {((profile.skills?.length ?? 0) > 0 ||
+        (profile.skillsWanted?.length ?? 0) > 0 ||
+        (profile.interests?.length ?? 0) > 0) && (
+        <Card style={styles.sectionCard}>
           {(profile.skills?.length ?? 0) > 0 && (
-            <View style={{ marginBottom: (profile.interests?.length ?? 0) > 0 ? 12 : 0 }}>
-              <Text style={styles.sectionTitle}>Skills</Text>
+            <View
+              style={{
+                marginBottom:
+                  (profile.skillsWanted?.length ?? 0) > 0 || (profile.interests?.length ?? 0) > 0
+                    ? 16
+                    : 0,
+              }}
+            >
+              <Text style={styles.sectionTitle}>Skills Offered</Text>
               <View style={styles.tagsWrap}>
                 {(profile.skills || []).map((s) => (
-                  <Tag key={s} label={s} />
+                  <View key={s} style={styles.skillChip}>
+                    <Text style={styles.skillChipText}>{s}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+          {(profile.skillsWanted?.length ?? 0) > 0 && (
+            <View style={{ marginBottom: (profile.interests?.length ?? 0) > 0 ? 16 : 0 }}>
+              <Text style={styles.sectionTitle}>Skills Wanted</Text>
+              <View style={styles.tagsWrap}>
+                {(profile.skillsWanted || []).map((s) => (
+                  <View key={`w-${s}`} style={styles.wantedChip}>
+                    <Text style={styles.wantedChipText}>{s}</Text>
+                  </View>
                 ))}
               </View>
             </View>
@@ -302,7 +479,9 @@ export function ProfileScreen({
               <Text style={styles.sectionTitle}>Interests</Text>
               <View style={styles.tagsWrap}>
                 {(profile.interests || []).map((i) => (
-                  <Tag key={i} label={i} active />
+                  <View key={i} style={styles.interestChip}>
+                    <Text style={styles.interestChipText}>{i}</Text>
+                  </View>
                 ))}
               </View>
             </View>
@@ -310,9 +489,45 @@ export function ProfileScreen({
         </Card>
       )}
 
+      {reputation &&
+      (reputation.summary.meetupsKept > 0 ||
+        reputation.summary.helpConfirmed > 0 ||
+        reputation.summary.projectsShipped > 0) ? (
+        <Card style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Verified Evidence</Text>
+          <Text style={styles.bio}>
+            {reputation.summary.meetupsKept} meetups kept · {reputation.summary.helpConfirmed}{' '}
+            help confirmed · {reputation.summary.projectsShipped} projects shipped
+          </Text>
+          {reputation.evidence.slice(0, 3).map((ev) => (
+            <Text key={ev.id} style={[styles.verifyText, { color: COLORS.textSecondary, marginTop: 6 }]}>
+              • {ev.evidence}
+            </Text>
+          ))}
+        </Card>
+      ) : null}
+
       {isOwn ? (
         <>
           <Card style={styles.menuCard}>
+            <TouchableOpacity
+              style={styles.menuRow}
+              onPress={() => {
+                setEditBio(profile.bio || '');
+                setEditGoal(profile.currentGoal || '');
+                setEditAvailability(profile.availability || '');
+                setEditOffered((profile.skillsOffered ?? profile.skills ?? []).join(', '));
+                setEditWanted((profile.skillsWanted ?? []).join(', '));
+                setEditModalOpen(true);
+              }}
+            >
+              <View style={styles.menuIcon}>
+                <Ionicons name="create-outline" size={18} color={COLORS.primary} />
+              </View>
+              <Text style={styles.menuLabel}>Edit Profile &amp; Goal</Text>
+              <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
+            </TouchableOpacity>
+            <View style={styles.menuDivider} />
             <TouchableOpacity
               style={styles.menuRow}
               onPress={uploadAvatar}
@@ -344,6 +559,28 @@ export function ProfileScreen({
             <View style={styles.menuDivider} />
             <TouchableOpacity
               style={styles.menuRow}
+              onPress={() => navigation.navigate('Rooms')}
+            >
+              <View style={styles.menuIcon}>
+                <Ionicons name="construct-outline" size={18} color={COLORS.primary} />
+              </View>
+              <Text style={styles.menuLabel}>Build Together Rooms</Text>
+              <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
+            </TouchableOpacity>
+            <View style={styles.menuDivider} />
+            <TouchableOpacity
+              style={styles.menuRow}
+              onPress={() => navigation.navigate('Circles')}
+            >
+              <View style={styles.menuIcon}>
+                <Ionicons name="people-circle-outline" size={18} color={COLORS.primary} />
+              </View>
+              <Text style={styles.menuLabel}>Tea Circles</Text>
+              <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
+            </TouchableOpacity>
+            <View style={styles.menuDivider} />
+            <TouchableOpacity
+              style={styles.menuRow}
               onPress={() => navigation.navigate('Notifications')}
             >
               <View style={styles.menuIcon}>
@@ -369,67 +606,36 @@ export function ProfileScreen({
             <Button
               title="Sign out"
               icon="log-out-outline"
-              variant="dark"
+              variant="outline"
               onPress={logout}
-              style={{ marginBottom: SPACING.sm }}
+              style={styles.signOutBtn}
             />
-            <Button title="Delete account" variant="danger" onPress={deleteAccount} />
+            <TouchableOpacity
+              onPress={deleteAccount}
+              activeOpacity={0.75}
+              style={styles.blockLinkWrap}
+            >
+              <Text style={styles.blockLinkText}>Delete account</Text>
+            </TouchableOpacity>
           </View>
         </>
       ) : (
-        <View style={styles.actions}>
-          <Button
-            title="Message"
-            icon="chatbubble-ellipses-outline"
-            loading={chatLoading}
-            onPress={async () => {
-              if (chatLoading) return;
-              setChatLoading(true);
-              try {
-                const conversationId = await openDirectChat(profile.id);
-                if (conversationId) {
-                  navigation.navigate('ChatThread', {
-                    conversationId,
-                    title: profile.fullName,
-                  });
-                }
-              } catch {
-                // Handled gracefully
-              } finally {
-                setChatLoading(false);
-              }
-            }}
-            style={{ marginBottom: SPACING.sm }}
-          />
-          <Button
-            title="Send Chiya Proposal"
-            icon="cafe-outline"
-            variant="soft"
-            onPress={() =>
-              navigation.navigate('CreateProposal', {
-                recipientId: profile.id,
-                recipientName: profile.fullName,
-              })
-            }
-            style={{ marginBottom: SPACING.sm }}
-          />
-          <Button
-            title={profile.isFollowing ? 'Unfollow' : 'Follow'}
-            variant="outline"
-            loading={followLoading}
-            onPress={toggleFollow}
-            style={{ marginBottom: SPACING.sm }}
-          />
-          <Button title="Block Member" variant="danger" onPress={blockUser} />
-        </View>
+        <TouchableOpacity
+          onPress={blockUser}
+          activeOpacity={0.75}
+          style={styles.blockLinkWrap}
+        >
+          <Text style={styles.blockLinkText}>Block this member</Text>
+        </TouchableOpacity>
       )}
+      </View>
 
       <CustomModal
         visible={modalMode !== null}
         title={modalMode === 'block' ? `Block ${profile.fullName}?` : 'Delete your account?'}
         message={
           modalMode === 'block'
-            ? 'They will no longer appear in your feed or be able to send you Chiya Proposals.'
+            ? 'They will no longer appear in your feed or be able to send you Tea Proposals.'
             : 'This permanently deactivates your account and anonymizes your profile.'
         }
         icon={modalMode === 'block' ? 'ban-outline' : 'trash-outline'}
@@ -444,6 +650,80 @@ export function ProfileScreen({
         visible={prefsVisible}
         onClose={() => setPrefsVisible(false)}
       />
+
+      <Modal
+        visible={editModalOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setEditModalOpen(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setEditModalOpen(false)}>
+          <Pressable style={styles.followModalCard} onPress={() => undefined}>
+            <View style={styles.followModalHeader}>
+              <Text style={styles.followModalTitle}>Edit Profile</Text>
+              <TouchableOpacity onPress={() => setEditModalOpen(false)}>
+                <Ionicons name="close" size={22} color={COLORS.dark} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 420, marginTop: 12 }}>
+              <Input
+                label="Current Goal"
+                value={editGoal}
+                onChangeText={setEditGoal}
+                placeholder="What are you trying to build or solve?"
+              />
+              <Input
+                label="Availability"
+                value={editAvailability}
+                onChangeText={setEditAvailability}
+                placeholder="e.g. Weekday mornings, Sat 2-5pm"
+              />
+              <Input
+                label="About"
+                value={editBio}
+                onChangeText={setEditBio}
+                multiline
+              />
+              <Input
+                label="Skills Offered (comma separated)"
+                value={editOffered}
+                onChangeText={setEditOffered}
+              />
+              <Input
+                label="Skills Wanted (comma separated)"
+                value={editWanted}
+                onChangeText={setEditWanted}
+              />
+            </ScrollView>
+            <Button
+              title="Save Changes"
+              loading={editSaving}
+              onPress={async () => {
+                setEditSaving(true);
+                try {
+                  const split = (v: string) =>
+                    v
+                      .split(',')
+                      .map((s) => s.trim())
+                      .filter(Boolean);
+                  await api.put('/profiles/me', {
+                    currentGoal: editGoal.trim(),
+                    availability: editAvailability.trim(),
+                    bio: editBio.trim(),
+                    skillsOffered: split(editOffered),
+                    skillsWanted: split(editWanted),
+                  });
+                  await loadProfile();
+                  setEditModalOpen(false);
+                } finally {
+                  setEditSaving(false);
+                }
+              }}
+              style={{ marginTop: 10 }}
+            />
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       <CustomModal
         visible={avatarNotice !== null}
@@ -497,7 +777,9 @@ export function ProfileScreen({
                     style={styles.followRow}
                     onPress={() => {
                       setFollowListType(null);
-                      if (item.id !== me?.id) {
+                      if (item.id === me?.id) {
+                        navigation.navigate('Profile');
+                      } else {
                         navigation.navigate('UserProfile', { userId: item.id });
                       }
                     }}
@@ -523,7 +805,36 @@ export function ProfileScreen({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  heroCard: { alignItems: 'center', paddingVertical: 24 },
+  scrollContent: {
+    padding: 16,
+    paddingBottom: 110,
+  },
+  centeredContent: {
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+    gap: 12,
+  },
+  heroCard: {
+    alignItems: 'center',
+    padding: 24,
+    marginBottom: 0,
+    borderRadius: 20,
+  },
+  avatarWrap: {
+    position: 'relative',
+  },
+  avatarOnlineDot: {
+    position: 'absolute',
+    right: 2,
+    bottom: 2,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: COLORS.success,
+    borderWidth: 2.5,
+    borderColor: COLORS.surface,
+  },
   avatarEditBadge: {
     position: 'absolute',
     right: -2,
@@ -537,26 +848,57 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  nameRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
-  presencePill: {
+  nameRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14 },
+  name: { ...TYPOGRAPHY.h1, color: COLORS.dark },
+  meta: {
+    ...TYPOGRAPHY.body,
+    color: COLORS.textSecondary,
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  verifyRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     marginTop: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+  },
+  verifyText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 12,
+    color: COLORS.success,
+  },
+  wantedChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: COLORS.accentSoft,
+  },
+  wantedChipText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 13,
+    color: COLORS.accent,
+  },
+  presenceChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
     borderRadius: RADIUS.pill,
   },
-  presencePillActive: { backgroundColor: COLORS.successSoft },
-  presencePillInactive: {
-    backgroundColor: COLORS.background,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+  presenceChipOnline: {
+    backgroundColor: COLORS.successSoft,
   },
-  presenceDot: { width: 7, height: 7, borderRadius: 4 },
-  presenceText: { fontFamily: FONTS.sansSemiBold, fontSize: 11.5 },
-  name: { ...TYPOGRAPHY.h1, color: COLORS.dark },
-  meta: { ...TYPOGRAPHY.body, color: COLORS.textSecondary, marginTop: 4, textAlign: 'center' },
+  presenceChipOffline: {
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  presenceDot: { width: 7, height: 7, borderRadius: 3.5 },
+  presenceChipText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 12,
+    lineHeight: 15,
+  },
   statsBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -567,17 +909,110 @@ const styles = StyleSheet.create({
     borderTopColor: COLORS.border,
   },
   statBox: { flex: 1, alignItems: 'center' },
-  statNum: { ...TYPOGRAPHY.h2, color: COLORS.dark },
-  statLabel: { fontFamily: FONTS.sansRegular, fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
+  statNum: {
+    ...TYPOGRAPHY.h2,
+    color: COLORS.dark,
+    fontVariant: ['tabular-nums'],
+  },
+  statLabel: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginTop: 2,
+  },
   statDivider: { width: 1, height: 28, backgroundColor: COLORS.border },
-  sectionTitle: { fontFamily: FONTS.sansBold, fontSize: 13, color: COLORS.textSecondary, marginBottom: 8 },
-  bio: { ...TYPOGRAPHY.body, color: COLORS.dark },
-  tagsWrap: { flexDirection: 'row', flexWrap: 'wrap' },
-  menuCard: { paddingVertical: 6, paddingHorizontal: 14 },
-  menuRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
+  memberActionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  primaryActionBtn: {
+    flex: 1.35,
+    minHeight: 46,
+    borderRadius: 14,
+  },
+  secondaryActionBtn: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 14,
+  },
+  followIconBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  followIconBtnActive: {
+    borderColor: COLORS.primary,
+    backgroundColor: COLORS.primarySoft,
+  },
+  sectionCard: {
+    padding: 20,
+    marginBottom: 0,
+    borderRadius: 18,
+  },
+  sectionTitle: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    marginBottom: 10,
+  },
+  bio: {
+    ...TYPOGRAPHY.body,
+    color: COLORS.dark,
+    lineHeight: 22,
+  },
+  tagsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  skillChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  skillChipText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 13,
+    color: COLORS.dark,
+  },
+  interestChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: COLORS.primarySoft,
+  },
+  interestChipText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 13,
+    color: COLORS.primary,
+  },
+  blockLinkWrap: {
+    alignItems: 'center',
+    paddingVertical: 12,
+    marginTop: 4,
+  },
+  blockLinkText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 13,
+    color: COLORS.error,
+  },
+  menuCard: {
+    paddingVertical: 6,
+    paddingHorizontal: 16,
+    marginBottom: 0,
+    borderRadius: 18,
+  },
+  menuRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },
   menuIcon: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     borderRadius: 10,
     backgroundColor: COLORS.primarySoft,
     alignItems: 'center',
@@ -585,8 +1020,9 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   menuLabel: { flex: 1, fontFamily: FONTS.sansSemiBold, fontSize: 14.5, color: COLORS.dark },
-  menuDivider: { height: 1, backgroundColor: COLORS.border },
-  actions: { marginTop: 4, marginBottom: SPACING.xl },
+  menuDivider: { height: 1, backgroundColor: COLORS.surfaceMuted },
+  actions: { marginTop: 4, marginBottom: SPACING.lg },
+  signOutBtn: { minHeight: 48, borderRadius: 14 },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(16, 16, 16, 0.48)',

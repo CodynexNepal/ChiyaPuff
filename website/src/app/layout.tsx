@@ -12,14 +12,14 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://chiyapuff.com';
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: 'Chiya Puff — One cup. Two strangers. Endless possibilities.',
-    template: '%s | Chiya Puff',
+    default: 'Cup of Tea — One cup. Two strangers. Endless possibilities.',
+    template: '%s | Cup of Tea',
   },
   description:
-    'Chiya Puff is a real-world networking app connecting founders, engineers, designers, and problem-solvers in Nepal and beyond over intentional 45-minute coffee and chiya meetups.',
+    'Cup of Tea is a real-world networking app connecting founders, engineers, designers, and problem-solvers in Nepal and beyond over intentional 45-minute coffee and chiya meetups.',
   keywords: [
-    'Chiya Puff',
-    'Chiya Guff',
+    'Cup of Tea',
+    'Tea',
     'Nepal startup networking',
     'Kathmandu founders meetup',
     'coffee networking app',
@@ -27,9 +27,9 @@ export const metadata: Metadata = {
     'tech community Nepal',
     'real-world meetup app',
   ],
-  authors: [{ name: 'Chiya Puff' }],
-  creator: 'Chiya Puff',
-  publisher: 'Chiya Puff',
+  authors: [{ name: 'Cup of Tea' }],
+  creator: 'Cup of Tea',
+  publisher: 'Cup of Tea',
   alternates: {
     canonical: '/',
   },
@@ -37,8 +37,8 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'en_US',
     url: siteUrl,
-    siteName: 'Chiya Puff',
-    title: 'Chiya Puff — One cup. Two strangers. Endless possibilities.',
+    siteName: 'Cup of Tea',
+    title: 'Cup of Tea — One cup. Two strangers. Endless possibilities.',
     description:
       'Meet founders, engineers, and builders in your city for purposeful 45-minute chiya and coffee conversations.',
     images: [
@@ -46,13 +46,13 @@ export const metadata: Metadata = {
         url: '/screenshots/discover-hero.png',
         width: 1080,
         height: 2340,
-        alt: 'Chiya Puff mobile app Discover screen',
+        alt: 'Cup of Tea mobile app Discover screen',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Chiya Puff — Real-world networking over chiya',
+    title: 'Cup of Tea — Real-world networking over tea',
     description:
       'Turn online introductions into purposeful 45-minute offline conversations with builders in your city.',
     images: ['/screenshots/discover-hero.png'],

@@ -58,7 +58,7 @@ export default function ForgotPasswordPage() {
         <div className="mb-6">
           <div className="inline-flex items-center gap-3">
             <ChiyaLogo size={48} />
-            <span className="font-display text-2xl font-semibold text-dark">Chiya Puff</span>
+            <span className="font-display text-2xl font-semibold text-dark">Cup of Tea</span>
           </div>
           <p className="mt-2 text-sm text-secondary">
             {step === 'request'

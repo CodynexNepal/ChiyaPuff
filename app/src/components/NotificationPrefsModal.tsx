@@ -35,7 +35,7 @@ const PREF_ROWS: Array<{ key: keyof PrefsState; label: string; desc: string }> =
   { key: 'pushEnabled', label: 'Push Notifications', desc: 'Alerts on your phone lock screen' },
   { key: 'inAppEnabled', label: 'In-App Alerts', desc: 'Live banners and sound inside the app' },
   { key: 'emailEnabled', label: 'Email Updates', desc: 'Important account and meetup emails' },
-  { key: 'proposalAlerts', label: 'Chiya Proposals', desc: 'New invites, accepts, and replies' },
+  { key: 'proposalAlerts', label: 'Tea Proposals', desc: 'New invites, accepts, and replies' },
   { key: 'meetupReminders', label: 'Meetup Reminders', desc: 'Upcoming confirmed meetup reminders' },
   { key: 'communityActivity', label: 'Community Activity', desc: 'Followers, comments, and reactions' },
 ];

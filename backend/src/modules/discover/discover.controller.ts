@@ -1,9 +1,9 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { DiscoverService } from './discover.service';
-import { DiscoverQueryDto } from './dto/discover.dto';
+import { DiscoverQueryDto, SynergyQueryDto } from './dto/discover.dto';
 
 @ApiTags('Discover')
 @ApiBearerAuth()
@@ -20,5 +20,15 @@ export class DiscoverController {
   @Get('suggested')
   suggested(@CurrentUser() user: AuthUser) {
     return this.discoverService.suggested(user.id);
+  }
+
+  @Get('synergy')
+  synergy(@CurrentUser() user: AuthUser, @Query() query: SynergyQueryDto) {
+    return this.discoverService.synergy(user.id, query);
+  }
+
+  @Post('dismiss/:targetId')
+  dismiss(@CurrentUser() user: AuthUser, @Param('targetId') targetId: string) {
+    return this.discoverService.dismissSuggestion(user.id, targetId);
   }
 }

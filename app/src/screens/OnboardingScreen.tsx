@@ -10,16 +10,17 @@ import { COLORS, SPACING, TYPOGRAPHY } from '../theme/tokens';
 
 export function OnboardingScreen() {
   const refreshMe = useAuthStore((s) => s.refreshMe);
-  const [city, setCity] = useState('Kathmandu');
-  const [profession, setProfession] = useState('Founder & Product Engineer');
-  const [experienceYears, setExperienceYears] = useState('4');
-  const [bio, setBio] = useState(
-    'Building developer tools and fintech products in Nepal. Always up for a cup of chiya.',
-  );
-  const [skillsText, setSkillsText] = useState('TypeScript, React Native, Product Strategy');
-  const [interestsText, setInterestsText] = useState('Startups, FinTech, SaaS');
-  const [topicsText, setTopicsText] = useState('Bootstrapping, GTM, Angel Investing');
-  const [goalsText, setGoalsText] = useState('Co-founder networking, Peer feedback');
+  const [city, setCity] = useState('');
+  const [profession, setProfession] = useState('');
+  const [experienceYears, setExperienceYears] = useState('');
+  const [bio, setBio] = useState('');
+  const [currentGoal, setCurrentGoal] = useState('');
+  const [availability, setAvailability] = useState('');
+  const [skillsText, setSkillsText] = useState('');
+  const [skillsWantedText, setSkillsWantedText] = useState('');
+  const [interestsText, setInterestsText] = useState('');
+  const [topicsText, setTopicsText] = useState('');
+  const [goalsText, setGoalsText] = useState('');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [modalState, setModalState] = useState<{
@@ -71,7 +72,11 @@ export function OnboardingScreen() {
         profession: profession.trim(),
         experienceYears: parseInt(experienceYears || '0', 10) || 0,
         bio: bio.trim(),
+        currentGoal: currentGoal.trim() || undefined,
+        availability: availability.trim() || undefined,
         skills: splitCsv(skillsText),
+        skillsOffered: splitCsv(skillsText),
+        skillsWanted: splitCsv(skillsWantedText),
         interests: splitCsv(interestsText),
         discussionTopics: splitCsv(topicsText),
         collaborationGoals: splitCsv(goalsText),
@@ -93,9 +98,9 @@ export function OnboardingScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>Set up your Chiya profile</Text>
+      <Text style={styles.title}>Set up your Tea profile</Text>
       <Text style={styles.subtitle}>
-        Help others understand what you build, explore, and want to discuss over a cup of chiya.
+        Help others understand what you build, explore, and want to discuss over a cup of tea.
       </Text>
 
       <Input label="City *" value={city} onChangeText={setCity} placeholder="Kathmandu" />
@@ -119,10 +124,28 @@ export function OnboardingScreen() {
         placeholder="Building fintech tools for local merchants..."
       />
       <Input
-        label="Skills (comma separated)"
+        label="Current goal"
+        value={currentGoal}
+        onChangeText={setCurrentGoal}
+        placeholder="e.g. Launch MVP in 6 weeks, find a design partner"
+      />
+      <Input
+        label="Availability"
+        value={availability}
+        onChangeText={setAvailability}
+        placeholder="e.g. Weekday mornings, Saturday afternoons"
+      />
+      <Input
+        label="Skills offered (comma separated)"
         value={skillsText}
         onChangeText={setSkillsText}
         placeholder="TypeScript, Product Strategy, Fundraising"
+      />
+      <Input
+        label="Skills wanted (comma separated)"
+        value={skillsWantedText}
+        onChangeText={setSkillsWantedText}
+        placeholder="UI/UX Design, Growth, Backend"
       />
       <Input
         label="Interests (comma separated)"

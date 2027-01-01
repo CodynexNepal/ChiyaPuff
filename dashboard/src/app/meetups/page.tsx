@@ -22,7 +22,7 @@ export default function MeetupsPage() {
       <div className="mb-6">
         <h1 className="font-display text-2xl font-semibold text-dark">Meetup Monitoring</h1>
         <p className="mt-1 text-sm text-secondary">
-          Scheduled, rescheduled, and completed offline Chiya meetups.
+          Scheduled, rescheduled, and completed offline Tea meetups.
         </p>
       </div>
 

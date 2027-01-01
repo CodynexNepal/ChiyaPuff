@@ -45,11 +45,11 @@ export function SplashScreenView() {
           <Image
             source={require('../../assets/icon.png')}
             style={styles.logo}
-            accessibilityLabel="Chiya Puff logo"
+            accessibilityLabel="Cup of Tea logo"
           />
         </View>
 
-        <Text style={styles.title}>Chiya Puff</Text>
+        <Text style={styles.title}>Cup of Tea</Text>
         <Text style={styles.tagline}>
           One cup. Two strangers. Endless possibilities.
         </Text>

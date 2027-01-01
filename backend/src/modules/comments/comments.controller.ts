@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { NotificationType, TargetType } from '@prisma/client';
 import { IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
@@ -31,6 +31,13 @@ export class ListCommentsQueryDto {
 
   @IsUUID()
   targetId!: string;
+}
+
+export class UpdateCommentDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2000)
+  content!: string;
 }
 
 @ApiTags('Comments')
@@ -97,6 +104,30 @@ export class CommentsController {
         },
       },
     });
+  }
+
+  @Patch(':id')
+  async update(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateCommentDto,
+  ) {
+    const comment = await this.prisma.comment.findUnique({ where: { id } });
+    if (!comment || comment.isDeleted) {
+      throw new NotFoundException({ code: 'COMMENT_NOT_FOUND', message: 'Comment not found' });
+    }
+    if (comment.authorId !== user.id) {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Cannot edit another user comment' });
+    }
+    const updated = await this.prisma.comment.update({
+      where: { id },
+      data: { content: dto.content.trim() },
+      include: {
+        author: { select: { id: true, profile: { select: { fullName: true, avatarUrl: true, profession: true } } } },
+      },
+    });
+    this.realtime.emit({ topic: 'feed' });
+    return updated;
   }
 
   @Delete(':id')

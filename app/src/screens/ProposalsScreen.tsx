@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   FlatList,
+  KeyboardAvoidingView,
   Linking,
   RefreshControl,
   ScrollView,
@@ -17,7 +18,7 @@ import { CardListSkeleton } from '../components/Skeleton';
 import { api } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import { useRealtimeStore } from '../store/realtimeStore';
-import { COLORS, FONTS, RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { COLORS, FONTS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../theme/tokens';
 import { ProposalItem } from '../types';
 
 const STATUS_STYLE: Record<string, { bg: string; text: string }> = {
@@ -31,11 +32,16 @@ const STATUS_STYLE: Record<string, { bg: string; text: string }> = {
   EXPIRED: { bg: COLORS.surfaceMuted, text: COLORS.textSecondary },
 };
 
-export function ProposalsScreen() {
+export function ProposalsScreen({
+  navigation,
+}: {
+  navigation?: { navigate: (s: string, p?: Record<string, unknown>) => void };
+}) {
   const user = useAuthStore((s) => s.user);
   const [role, setRole] = useState<'received' | 'sent'>('received');
   const [proposals, setProposals] = useState<ProposalItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [pendingAction, setPendingAction] = useState<{
     id: string;
@@ -47,11 +53,13 @@ export function ProposalsScreen() {
   const loadProposals = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else if (proposals.length === 0) setLoading(true);
+    setLoadError(false);
     try {
       const res = await api.get('/proposals', { params: { role, limit: 30 } });
-      setProposals(res.data.data);
+      setProposals(res.data.data || []);
     } catch {
-      setProposals([]);
+      setLoadError(true);
+      if (!isRefresh) setProposals([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -80,24 +88,26 @@ export function ProposalsScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.kicker}>INVITATIONS</Text>
-        <Text style={styles.pageTitle}>Chiya Proposals</Text>
+        <View style={styles.headerInner}>
+          <Text style={styles.kicker}>INVITATIONS</Text>
+          <Text style={styles.pageTitle}>Tea Proposals</Text>
 
-        <View style={styles.segmented}>
-          {(['received', 'sent'] as const).map((tab) => {
-            const active = role === tab;
-            return (
-              <TouchableOpacity
-                key={tab}
-                onPress={() => setRole(tab)}
-                style={[styles.segBtn, active && styles.segBtnActive]}
-              >
-                <Text style={[styles.segText, active && { color: COLORS.surface }]}>
-                  {tab === 'received' ? 'Received' : 'Sent'}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+          <View style={styles.segmented}>
+            {(['received', 'sent'] as const).map((tab) => {
+              const active = role === tab;
+              return (
+                <TouchableOpacity
+                  key={tab}
+                  onPress={() => setRole(tab)}
+                  style={[styles.segBtn, active && styles.segBtnActive]}
+                >
+                  <Text style={[styles.segText, active && { color: COLORS.surface }]}>
+                    {tab === 'received' ? 'Received' : 'Sent'}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
       </View>
 
@@ -108,38 +118,69 @@ export function ProposalsScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadProposals(true)} />}
         ListEmptyComponent={
           loading ? (
-            <CardListSkeleton count={3} />
+            <View style={styles.centeredWrap}>
+              <CardListSkeleton count={3} />
+            </View>
+          ) : loadError ? (
+            <View style={[styles.centeredWrap, styles.errorWrap]}>
+              <EmptyState
+                icon="cloud-offline-outline"
+                title="Could not load proposals"
+                subtitle="Check your internet connection and try again."
+              />
+              <Button
+                title="Retry"
+                onPress={() => void loadProposals()}
+                style={styles.retryBtn}
+              />
+            </View>
           ) : (
-            <EmptyState
-              icon="cafe-outline"
-              title={`No ${role} proposals`}
-              subtitle="Discover builders and invite someone for a meaningful cup of chiya."
-            />
+            <View style={styles.centeredWrap}>
+              <EmptyState
+                icon="cafe-outline"
+                title={`No ${role} proposals`}
+                subtitle="Discover builders and invite someone for a meaningful cup of tea."
+              />
+            </View>
           )
         }
         renderItem={({ item }) => {
-          const otherPerson =
-            item.senderId === user?.id
-              ? item.recipient?.profile?.fullName
-              : item.sender?.profile?.fullName;
+          const isSender = item.senderId === user?.id;
+          const otherUserId = isSender ? item.recipientId : item.senderId;
+          const otherProfile = isSender
+            ? item.recipient?.profile
+            : item.sender?.profile;
+          const otherPerson = otherProfile?.fullName;
           const badge = STATUS_STYLE[item.status] || {
             bg: COLORS.surfaceMuted,
             text: COLORS.dark,
           };
 
           return (
-            <View style={styles.card}>
+            <View style={[styles.card, SHADOWS.sm]}>
               {/* Header: Avatar + Participant + Status Pill */}
               <View style={styles.cardTop}>
-                <Avatar name={otherPerson} size={42} />
-                <View style={styles.personWrap}>
-                  <Text style={styles.personName} numberOfLines={1}>
-                    {item.senderId === user?.id ? `To ${otherPerson || 'Member'}` : `From ${otherPerson || 'Member'}`}
-                  </Text>
-                  <Text style={styles.topicText} numberOfLines={1}>
-                    {item.topic}
-                  </Text>
-                </View>
+                <TouchableOpacity
+                  style={styles.personTap}
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    if (otherUserId && navigation) {
+                      navigation.navigate('UserProfile', { userId: otherUserId });
+                    }
+                  }}
+                >
+                  <Avatar name={otherPerson} uri={otherProfile?.avatarUrl} size={44} />
+                  <View style={styles.personWrap}>
+                    <Text style={styles.personName} numberOfLines={1}>
+                      {isSender
+                        ? `To ${otherPerson || 'Member'}`
+                        : `From ${otherPerson || 'Member'}`}
+                    </Text>
+                    <Text style={styles.topicText} numberOfLines={1}>
+                      {item.topic}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
                 <View style={[styles.statusPill, { backgroundColor: badge.bg }]}>
                   <Text style={[styles.statusText, { color: badge.text }]}>
                     {item.status.replace('_', ' ')}
@@ -147,20 +188,16 @@ export function ProposalsScreen() {
                 </View>
               </View>
 
-              {/* Full-width Editorial Title */}
+              {/* Editorial Title */}
               <Text style={styles.title}>{item.title}</Text>
 
-              {/* Personal Message Quote */}
-              <View style={styles.quoteBlock}>
-                <Text style={styles.message}>{item.message}</Text>
-              </View>
+              {/* Personal Message */}
+              {item.message ? <Text style={styles.message}>{item.message}</Text> : null}
 
-              {/* Aligned Metadata List */}
+              {/* Metadata */}
               <View style={styles.metaList}>
                 <View style={styles.metaItem}>
-                  <View style={styles.metaIconCol}>
-                    <Ionicons name="calendar-outline" size={14} color={COLORS.textSecondary} />
-                  </View>
+                  <Ionicons name="calendar-outline" size={14} color={COLORS.textSecondary} />
                   <Text style={styles.metaText}>
                     {new Date(item.proposedDateTime).toLocaleString([], {
                       month: 'short',
@@ -173,9 +210,7 @@ export function ProposalsScreen() {
                   </Text>
                 </View>
                 <View style={styles.metaItem}>
-                  <View style={styles.metaIconCol}>
-                    <Ionicons name="location-outline" size={14} color={COLORS.textSecondary} />
-                  </View>
+                  <Ionicons name="location-outline" size={14} color={COLORS.textSecondary} />
                   <Text style={styles.metaText}>{item.suggestedLocation}</Text>
                 </View>
               </View>
@@ -338,13 +373,29 @@ export function CreateProposalScreen({
   route,
   navigation,
 }: {
-  route?: { params?: { recipientId: string; recipientName: string; problemId?: string } };
+  route?: {
+    params?: {
+      recipientId: string;
+      recipientName: string;
+      problemId?: string;
+      prefillTitle?: string;
+      prefillTopic?: string;
+      prefillMessage?: string;
+    };
+  };
   navigation?: { goBack: () => void };
 }) {
-  const { recipientId = '', recipientName = 'Member', problemId } = route?.params ?? {};
-  const [title, setTitle] = useState('');
-  const [topic, setTopic] = useState('Startups & Entrepreneurship');
-  const [message, setMessage] = useState('');
+  const {
+    recipientId = '',
+    recipientName = 'Member',
+    problemId,
+    prefillTitle = '',
+    prefillTopic = 'Startups & Entrepreneurship',
+    prefillMessage = '',
+  } = route?.params ?? {};
+  const [title, setTitle] = useState(prefillTitle);
+  const [topic, setTopic] = useState(prefillTopic);
+  const [message, setMessage] = useState(prefillMessage);
   const [suggestedLocation, setSuggestedLocation] = useState('');
   const [locationMapUrl, setLocationMapUrl] = useState('');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -496,7 +547,7 @@ export function CreateProposalScreen({
         problemId,
       });
       setModalState({
-        title: 'Chiya Proposal Sent',
+        title: 'Tea Proposal Sent',
         message: `Your invitation was sent to ${recipientName}. We will notify you when they respond.`,
         success: true,
       });
@@ -514,17 +565,20 @@ export function CreateProposalScreen({
   };
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={{ padding: SPACING.md, paddingBottom: 48 }}
-      keyboardShouldPersistTaps="handled"
-    >
+    <KeyboardAvoidingView style={styles.container} behavior="padding">
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={{ padding: SPACING.md, paddingBottom: 60 }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.centeredWrap}>
       {/* Recipient Hero Card */}
       <Card style={styles.inviteHero}>
         <View style={styles.inviteHeroRow}>
           <Avatar name={recipientName} size={50} />
           <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={styles.kicker}>CHIYA INVITATION</Text>
+            <Text style={styles.kicker}>TEA INVITATION</Text>
             <Text style={styles.inviteTitle} numberOfLines={1}>
               Meet {recipientName}
             </Text>
@@ -764,7 +818,7 @@ export function CreateProposalScreen({
           value={message}
           onChangeText={setMessage}
           multiline
-          placeholder="Would love to grab chiya and exchange ideas on..."
+          placeholder="Would love to grab tea and exchange ideas on..."
         />
         <Input
           label="Discussion Agenda (optional)"
@@ -776,12 +830,14 @@ export function CreateProposalScreen({
       </Card>
 
       <Button
-        title="Send Chiya Proposal"
+        title="Send Tea Proposal"
         icon="cafe-outline"
         onPress={handleSubmit}
         loading={loading}
         style={{ minHeight: 52 }}
       />
+        </View>
+      </ScrollView>
 
       <CustomModal
         visible={modalState !== null}
@@ -802,15 +858,36 @@ export function CreateProposalScreen({
           if (wasSuccess) navigation?.goBack();
         }}
       />
-    </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  header: { paddingHorizontal: SPACING.md, paddingTop: 6, paddingBottom: 8 },
-  kicker: { fontFamily: FONTS.sansBold, fontSize: 11, letterSpacing: 1, color: COLORS.accent },
-  pageTitle: { ...TYPOGRAPHY.h1, color: COLORS.dark, marginTop: 4, marginBottom: 12 },
+  header: {
+    paddingHorizontal: SPACING.md,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
+  headerInner: {
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+  },
+  kicker: {
+    fontFamily: FONTS.sansBold,
+    fontSize: 10,
+    letterSpacing: 1.2,
+    color: COLORS.accent,
+    marginBottom: 2,
+  },
+  pageTitle: {
+    fontFamily: FONTS.displaySemiBold,
+    fontSize: 22,
+    lineHeight: 28,
+    color: COLORS.dark,
+    marginBottom: 12,
+  },
   segmented: {
     flexDirection: 'row',
     backgroundColor: COLORS.surface,
@@ -820,51 +897,80 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   segBtn: { flex: 1, paddingVertical: 9, borderRadius: 9, alignItems: 'center' },
-  segBtnActive: { backgroundColor: COLORS.dark },
+  segBtnActive: { backgroundColor: COLORS.primary },
   segText: { fontFamily: FONTS.sansSemiBold, fontSize: 13, color: COLORS.dark },
   list: { paddingHorizontal: SPACING.md, paddingBottom: 110 },
-  card: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 16,
+  centeredWrap: {
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+  },
+  errorWrap: {
+    alignItems: 'center',
+  },
+  retryBtn: {
+    minWidth: 120,
     marginTop: 12,
   },
-  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  personWrap: { flex: 1, minWidth: 0 },
-  personName: { fontFamily: FONTS.sansSemiBold, fontSize: 14, color: COLORS.dark },
-  topicText: { fontFamily: FONTS.sansRegular, fontSize: 12, color: COLORS.textSecondary, marginTop: 1 },
+  card: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 20,
+    marginTop: 12,
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+  },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  personTap: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  personWrap: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 2 },
+  personName: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: COLORS.dark,
+  },
+  topicText: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: COLORS.textSecondary,
+  },
   statusPill: {
     flexShrink: 0,
+    alignSelf: 'flex-start',
+    marginTop: 2,
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: RADIUS.pill,
+    paddingVertical: 5,
+    borderRadius: 8,
   },
-  statusText: { fontFamily: FONTS.sansBold, fontSize: 10, letterSpacing: 0.4 },
+  statusText: { fontFamily: FONTS.sansBold, fontSize: 10.5, letterSpacing: 0.4 },
   title: {
     fontFamily: FONTS.displaySemiBold,
     fontSize: 18,
     lineHeight: 24,
     color: COLORS.dark,
-    marginTop: 12,
+    marginTop: 14,
   },
-  quoteBlock: {
-    marginTop: 10,
-    paddingLeft: 12,
-    borderLeftWidth: 2,
-    borderLeftColor: COLORS.accent,
+  message: {
+    ...TYPOGRAPHY.body,
+    color: COLORS.textSecondary,
+    lineHeight: 21,
+    marginTop: 6,
   },
-  message: { ...TYPOGRAPHY.body, color: COLORS.dark },
-  metaList: { marginTop: 12, gap: 6 },
-  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  metaIconCol: { width: 18, alignItems: 'center' },
-  metaText: { flex: 1, fontFamily: FONTS.sansRegular, fontSize: 13, color: COLORS.textSecondary },
+  metaList: {
+    marginTop: 14,
+    gap: 6,
+  },
+  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  metaText: { flex: 1, fontFamily: FONTS.sansMedium, fontSize: 13, color: COLORS.dark },
   quickLinksRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginTop: 10,
+    marginTop: 12,
   },
   quickLinkPill: {
     flexDirection: 'row',
@@ -872,17 +978,14 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: RADIUS.pill,
+    borderRadius: 8,
     backgroundColor: COLORS.accentSoft,
   },
   quickLinkText: { fontFamily: FONTS.sansSemiBold, fontSize: 12, color: COLORS.accent },
   actions: {
     flexDirection: 'row',
-    gap: 8,
-    marginTop: 14,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    gap: 10,
+    marginTop: 16,
   },
   headerTitle: { ...TYPOGRAPHY.h1, color: COLORS.dark, marginBottom: 10 },
   inviteHero: { marginBottom: 12 },

@@ -80,6 +80,25 @@ export class ProblemsController {
     return this.problemsService.addComment(user.id, id, dto);
   }
 
+  @Patch(':id/comments/:commentId')
+  updateComment(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+    @Body() dto: CreateProblemCommentDto,
+  ) {
+    return this.problemsService.updateComment(user.id, id, commentId, dto.content);
+  }
+
+  @Delete(':id/comments/:commentId')
+  removeComment(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+  ) {
+    return this.problemsService.removeComment(user.id, id, commentId);
+  }
+
   @Delete(':id')
   remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.problemsService.remove(user.id, id);

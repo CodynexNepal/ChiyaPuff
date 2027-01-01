@@ -30,6 +30,8 @@ export class ProblemsService {
         location: dto.location?.trim(),
         requiredSkills: dto.requiredSkills ?? [],
         expectedOutcome: dto.expectedOutcome.trim(),
+        ...(dto.opportunityCategory ? { opportunityCategory: dto.opportunityCategory } : {}),
+        ...(dto.opportunityMeta ? { opportunityMeta: dto.opportunityMeta as Prisma.InputJsonValue } : {}),
       },
       include: {
         author: { select: { id: true, profile: { select: { fullName: true, avatarUrl: true, profession: true } } } },
@@ -45,6 +47,7 @@ export class ProblemsService {
     const where: Prisma.ProblemWhereInput = {
       status: query.status ? (query.status as ProblemStatus) : { not: ProblemStatus.ARCHIVED },
       ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+      ...(query.opportunityCategory ? { opportunityCategory: query.opportunityCategory } : {}),
       ...(query.q
         ? {
             OR: [
@@ -196,6 +199,35 @@ export class ProblemsService {
     }
 
     return comment;
+  }
+
+  async updateComment(userId: string, problemId: string, commentId: string, content: string) {
+    const existing = await this.prisma.problemComment.findUnique({ where: { id: commentId } });
+    if (!existing || existing.problemId !== problemId) {
+      throw new NotFoundException({ code: 'COMMENT_NOT_FOUND', message: 'Comment not found' });
+    }
+    if (existing.authorId !== userId) {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Cannot edit another user comment' });
+    }
+    return this.prisma.problemComment.update({
+      where: { id: commentId },
+      data: { content: content.trim() },
+      include: {
+        author: { select: { id: true, profile: { select: { fullName: true, avatarUrl: true, profession: true } } } },
+      },
+    });
+  }
+
+  async removeComment(userId: string, problemId: string, commentId: string) {
+    const existing = await this.prisma.problemComment.findUnique({ where: { id: commentId } });
+    if (!existing || existing.problemId !== problemId) {
+      throw new NotFoundException({ code: 'COMMENT_NOT_FOUND', message: 'Comment not found' });
+    }
+    if (existing.authorId !== userId) {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Cannot delete another user comment' });
+    }
+    await this.prisma.problemComment.delete({ where: { id: commentId } });
+    return { deleted: true, id: commentId };
   }
 
   async remove(userId: string, id: string) {

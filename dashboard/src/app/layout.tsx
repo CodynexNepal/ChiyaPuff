@@ -8,8 +8,8 @@ import '@fontsource/plus-jakarta-sans/700.css';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Chiya Puff',
-  description: 'Operations, moderation, and analytics for Chiya Puff.',
+  title: 'Cup of Tea',
+  description: 'Operations, moderation, and analytics for Cup of Tea.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

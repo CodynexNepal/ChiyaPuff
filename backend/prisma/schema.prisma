@@ -49,13 +49,54 @@ enum MeetupStatus {
   RESCHEDULED
   COMPLETED
   CANCELLED
+  NO_SHOW
 }
 
 enum ProblemStatus {
   OPEN
   IN_DISCUSSION
+  EXPLORING
+  TEAM_FORMED
   RESOLVED
+  SOLVED
+  CLOSED
   ARCHIVED
+}
+
+enum SkillType {
+  OFFERED
+  WANTED
+}
+
+enum OpportunityCategory {
+  PROBLEM
+  BUILDING_NOW
+  COLLABORATION
+  GUFF_STORY
+  DISCUSSION
+}
+
+enum BuildRoomStatus {
+  ACTIVE
+  SHIPPED
+  ARCHIVED
+}
+
+enum BuildRoomRole {
+  OWNER
+  MEMBER
+}
+
+enum ReputationEventType {
+  MEETUP_KEPT
+  HELP_CONFIRMED
+  PROJECT_SHIPPED
+}
+
+enum CircleRsvpStatus {
+  CONFIRMED
+  WAITLIST
+  CANCELLED
 }
 
 enum StoryVisibility {
@@ -192,6 +233,19 @@ model User {
   groupsCreated       Group[]           @relation("GroupCreator")
   groupInvitations    GroupInvitation[] @relation("GroupInvitationUser")
 
+  dismissedSuggestions DismissedSuggestion[] @relation("DismissViewer")
+  dismissedByOthers    DismissedSuggestion[] @relation("DismissTarget")
+  meetupFeedbackGiven  MeetupFeedback[]      @relation("FeedbackReviewer")
+  meetupFeedbackRecv   MeetupFeedback[]      @relation("FeedbackReviewee")
+  buildRoomsOwned      BuildRoom[]           @relation("BuildRoomOwner")
+  buildRoomMemberships BuildRoomMember[]
+  buildRoomTasks       BuildRoomTask[]       @relation("BuildTaskAssignee")
+  buildRoomUpdates     BuildRoomUpdate[]
+  reputationEvents     ReputationEvent[]     @relation("ReputationUser")
+  reputationGiven      ReputationEvent[]     @relation("ReputationActor")
+  circlesHosted        ChiyaCircle[]         @relation("CircleHost")
+  circleMemberships    ChiyaCircleMember[]
+
   @@index([status, role])
   @@index([emailVerified])
   @@map("users")
@@ -212,6 +266,8 @@ model UserProfile {
   discussionTopics   String[] @default([]) @map("discussion_topics")
   collaborationGoals String[] @default([]) @map("collaboration_goals")
   startupInterests   String[] @default([]) @map("startup_interests")
+  currentGoal        String?  @map("current_goal")
+  availability       String?
   completedGuffsCount Int     @default(0) @map("completed_guffs_count")
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
@@ -252,15 +308,16 @@ model UserInterest {
 }
 
 model UserSkill {
-  id        String   @id @default(uuid())
-  userId    String   @map("user_id")
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
   name      String
-  createdAt DateTime @default(now()) @map("created_at")
+  skillType SkillType @default(OFFERED) @map("skill_type")
+  createdAt DateTime  @default(now()) @map("created_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, name])
-  @@index([name])
+  @@unique([userId, name, skillType])
+  @@index([name, skillType])
   @@map("user_skills")
 }
 
@@ -344,6 +401,8 @@ model Meetup {
   participants  MeetupParticipant[]
   confirmations MeetupConfirmation[]
   stories       GuffStory[]
+  feedbacks     MeetupFeedback[]
+  buildRooms    BuildRoom[]
 
   @@index([status, scheduledAt])
   @@map("meetups")
@@ -391,6 +450,8 @@ model Problem {
   location        String?
   requiredSkills  String[]      @default([]) @map("required_skills")
   expectedOutcome String        @map("expected_outcome")
+  opportunityCategory OpportunityCategory @default(PROBLEM) @map("opportunity_category")
+  opportunityMeta Json?         @map("opportunity_meta")
   status          ProblemStatus @default(OPEN)
   resolvedAt      DateTime?     @map("resolved_at")
   createdAt       DateTime      @default(now()) @map("created_at")
@@ -401,6 +462,7 @@ model Problem {
   interests ProblemInterest[]
   comments  ProblemComment[]
   proposals Proposal[]
+  buildRooms BuildRoom[]
 
   @@index([status, createdAt])
   @@index([authorId, status, createdAt])
@@ -1019,4 +1081,165 @@ model Attachment {
   @@index([messageId])
   @@index([uploaderId, kind])
   @@map("attachments")
+}
+
+// ==========================================
+// DISCOVERY DISMISS, MEETUP FEEDBACK, BUILD ROOMS, REPUTATION & CIRCLES
+// ==========================================
+
+model DismissedSuggestion {
+  id        String   @id @default(uuid())
+  viewerId  String   @map("viewer_id")
+  targetId  String   @map("target_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  viewer User @relation("DismissViewer", fields: [viewerId], references: [id], onDelete: Cascade)
+  target User @relation("DismissTarget", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([viewerId, targetId])
+  @@index([viewerId])
+  @@map("dismissed_suggestions")
+}
+
+model MeetupFeedback {
+  id           String   @id @default(uuid())
+  meetupId     String   @map("meetup_id")
+  reviewerId   String   @map("reviewer_id")
+  revieweeId   String   @map("reviewee_id")
+  worthwhile   Boolean
+  noShow       Boolean  @default(false) @map("no_show")
+  privateNote  String?  @map("private_note")
+  safetyIssue  Boolean  @default(false) @map("safety_issue")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  meetup   Meetup @relation(fields: [meetupId], references: [id], onDelete: Cascade)
+  reviewer User   @relation("FeedbackReviewer", fields: [reviewerId], references: [id], onDelete: Cascade)
+  reviewee User   @relation("FeedbackReviewee", fields: [revieweeId], references: [id], onDelete: Cascade)
+
+  @@unique([meetupId, reviewerId])
+  @@index([revieweeId, worthwhile])
+  @@map("meetup_feedbacks")
+}
+
+model BuildRoom {
+  id        String          @id @default(uuid())
+  ownerId   String          @map("owner_id")
+  problemId String?         @map("problem_id")
+  meetupId  String?         @map("meetup_id")
+  title     String
+  goal      String
+  links     String[]        @default([])
+  status    BuildRoomStatus @default(ACTIVE)
+  shippedAt DateTime?       @map("shipped_at")
+  createdAt DateTime        @default(now()) @map("created_at")
+  updatedAt DateTime        @updatedAt @map("updated_at")
+
+  owner   User              @relation("BuildRoomOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  problem Problem?          @relation(fields: [problemId], references: [id], onDelete: SetNull)
+  meetup  Meetup?           @relation(fields: [meetupId], references: [id], onDelete: SetNull)
+  members BuildRoomMember[]
+  tasks   BuildRoomTask[]
+  updates BuildRoomUpdate[]
+
+  @@index([ownerId, status])
+  @@index([status, createdAt])
+  @@map("build_rooms")
+}
+
+model BuildRoomMember {
+  id        String        @id @default(uuid())
+  roomId    String        @map("room_id")
+  userId    String        @map("user_id")
+  role      BuildRoomRole @default(MEMBER)
+  roleLabel String?       @map("role_label")
+  joinedAt  DateTime      @default(now()) @map("joined_at")
+
+  room BuildRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@index([userId])
+  @@map("build_room_members")
+}
+
+model BuildRoomTask {
+  id         String   @id @default(uuid())
+  roomId     String   @map("room_id")
+  assigneeId String?  @map("assignee_id")
+  title      String
+  isDone     Boolean  @default(false) @map("is_done")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  room     BuildRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  assignee User?     @relation("BuildTaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+
+  @@index([roomId, isDone])
+  @@map("build_room_tasks")
+}
+
+model BuildRoomUpdate {
+  id        String   @id @default(uuid())
+  roomId    String   @map("room_id")
+  authorId  String   @map("author_id")
+  content   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  room   BuildRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  author User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, createdAt])
+  @@map("build_room_updates")
+}
+
+model ReputationEvent {
+  id        String              @id @default(uuid())
+  userId    String              @map("user_id")
+  actorId   String?             @map("actor_id")
+  type      ReputationEventType
+  evidence  String
+  sourceId  String?             @map("source_id")
+  createdAt DateTime            @default(now()) @map("created_at")
+
+  user  User  @relation("ReputationUser", fields: [userId], references: [id], onDelete: Cascade)
+  actor User? @relation("ReputationActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, type, sourceId])
+  @@index([userId, createdAt])
+  @@map("reputation_events")
+}
+
+model ChiyaCircle {
+  id          String   @id @default(uuid())
+  hostId      String   @map("host_id")
+  title       String
+  topic       String
+  area        String
+  scheduledAt DateTime @map("scheduled_at")
+  maxMembers  Int      @default(6) @map("max_members")
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  host    User                @relation("CircleHost", fields: [hostId], references: [id], onDelete: Cascade)
+  members ChiyaCircleMember[]
+
+  @@index([scheduledAt])
+  @@index([topic])
+  @@map("chiya_circles")
+}
+
+model ChiyaCircleMember {
+  id       String           @id @default(uuid())
+  circleId String           @map("circle_id")
+  userId   String           @map("user_id")
+  status   CircleRsvpStatus @default(CONFIRMED)
+  joinedAt DateTime         @default(now()) @map("joined_at")
+
+  circle ChiyaCircle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([circleId, userId])
+  @@index([circleId, status, joinedAt])
+  @@map("chiya_circle_members")
 }

@@ -10,7 +10,7 @@ export default function NotFound() {
         Page not found
       </h1>
       <p className="mt-3 max-w-md text-sm text-ink/75">
-        The page you are looking for does not exist. Head back to Chiya Puff to
+        The page you are looking for does not exist. Head back to Cup of Tea to
         explore the app.
       </p>
       <Link

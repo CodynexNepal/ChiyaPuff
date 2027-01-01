@@ -52,3 +52,26 @@ export class DiscoverQueryDto extends PaginationQueryDto {
   @IsIn(['recent', 'experience', 'guffs'])
   sort?: 'recent' | 'experience' | 'guffs';
 }
+
+export class SynergyQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  lat?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  lng?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(25)
+  limit?: number;
+}

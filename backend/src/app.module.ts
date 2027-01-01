@@ -24,7 +24,10 @@ import { ProfilesModule } from './modules/profiles/profiles.module';
 import { ProposalsModule } from './modules/proposals/proposals.module';
 import { ReactionsModule } from './modules/reactions/reactions.module';
 import { ReportsModule } from './modules/reports/reports.module';
+import { ReputationModule } from './modules/reputation/reputation.module';
+import { RoomsModule } from './modules/rooms/rooms.module';
 import { StoriesModule } from './modules/stories/stories.module';
+import { CirclesModule } from './modules/circles/circles.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
 import { UsersModule } from './modules/users/users.module';
 
@@ -60,6 +63,9 @@ import { UsersModule } from './modules/users/users.module';
     CommentsModule,
     FollowsModule,
     ReportsModule,
+    RoomsModule,
+    ReputationModule,
+    CirclesModule,
     UploadsModule,
     AdminModule,
   ],

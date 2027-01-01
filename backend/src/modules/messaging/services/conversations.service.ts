@@ -92,6 +92,24 @@ export class ConversationsService {
     });
     if (existing) return existing;
 
+    // Gate direct chat: require an accepted, confirmed, or completed Chiya Proposal between users
+    const acceptedProposal = await this.prisma.proposal.findFirst({
+      where: {
+        OR: [
+          { senderId: userId, recipientId },
+          { senderId: recipientId, recipientId: userId },
+        ],
+        status: { in: ['ACCEPTED', 'CONFIRMED', 'COMPLETED'] },
+      },
+      select: { id: true },
+    });
+    if (!acceptedProposal) {
+      throw new ForbiddenException({
+        code: 'CHAT_REQUIRES_ACCEPTED_PROPOSAL',
+        message: 'Chat opens once a Chiya Proposal is accepted between you and this member',
+      });
+    }
+
     return this.db.conversation.create({
       data: {
         type: 'DIRECT',

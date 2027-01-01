@@ -2,16 +2,20 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Linking,
+  Modal,
   Platform,
+  Pressable,
   RefreshControl,
+  Share,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 import * as Calendar from 'expo-calendar';
+import * as SecureStore from 'expo-secure-store';
 import { Ionicons } from '@expo/vector-icons';
-import { Avatar, Button, EmptyState } from '../components/UI';
+import { Avatar, Button, EmptyState, Input } from '../components/UI';
 import { CustomModal } from '../components/CustomModal';
 import { CardListSkeleton } from '../components/Skeleton';
 import { api } from '../services/api';
@@ -35,6 +39,11 @@ export function MeetupsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [addingCalendarId, setAddingCalendarId] = useState<string | null>(null);
+  const [feedbackMeetup, setFeedbackMeetup] = useState<MeetupItem | null>(null);
+  const [worthwhile, setWorthwhile] = useState(true);
+  const [noShow, setNoShow] = useState(false);
+  const [privateNote, setPrivateNote] = useState('');
+  const [submittingFeedback, setSubmittingFeedback] = useState(false);
   const [modalState, setModalState] = useState<{
     title: string;
     message: string;
@@ -95,7 +104,7 @@ export function MeetupsScreen() {
       }
       setModalState({
         title: 'Attendance Confirmed',
-        message: 'Thank you for confirming your Chiya meetup.',
+        message: 'Thank you for confirming your Tea meetup.',
         icon: 'checkmark-circle-outline',
       });
       await loadMeetups(true);
@@ -125,7 +134,7 @@ export function MeetupsScreen() {
     const startDate = new Date(meetup.scheduledAt);
     const duration = meetup.durationMinutes || 45;
     const endDate = new Date(startDate.getTime() + duration * 60000);
-    const eventTitle = `Chiya Puff: ${meetup.title}`;
+    const eventTitle = `Cup of Tea: ${meetup.title}`;
     const eventNotes = meetup.agenda || meetup.topic || '';
 
     try {
@@ -151,17 +160,17 @@ export function MeetupsScreen() {
               Calendar.getSourcesSync()[0]
             : {
                 isLocalAccount: true,
-                name: 'Chiya Puff',
+                name: 'Cup of Tea',
                 type: Calendar.SourceType.LOCAL,
               };
 
         if (defaultSource) {
           writableCal = await Calendar.createCalendar({
-            title: 'Chiya Puff',
+            title: 'Cup of Tea',
             color: COLORS.primary,
             entityType: Calendar.EntityTypes.EVENT,
             source: defaultSource,
-            name: 'Chiya Puff',
+            name: 'Cup of Tea',
             ownerAccount: 'personal',
             accessLevel: Calendar.CalendarAccessLevel.OWNER,
           });
@@ -254,7 +263,7 @@ export function MeetupsScreen() {
               title={filter === 'upcoming' ? 'No upcoming meetups' : 'No past meetups yet'}
               subtitle={
                 filter === 'upcoming'
-                  ? 'Once both participants confirm a Chiya Proposal, your meetup pass appears here.'
+                  ? 'Once both participants confirm a Tea Proposal, your meetup pass appears here.'
                   : 'Completed or cancelled meetups will show up here.'
               }
             />
@@ -384,10 +393,178 @@ export function MeetupsScreen() {
                   ) : null}
                 </View>
               ) : null}
+
+              <View style={styles.secondaryLinksRow}>
+                <TouchableOpacity
+                  onPress={() =>
+                    void Share.share({
+                      message: `Cup of Tea meetup: "${item.title}" on ${new Date(
+                        item.scheduledAt,
+                      ).toLocaleString([], {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })} at ${item.location}.`,
+                    })
+                  }
+                  style={styles.secondaryLinkBtn}
+                >
+                  <Ionicons name="shield-checkmark-outline" size={14} color={COLORS.primary} />
+                  <Text style={styles.secondaryLinkText}>Share safety info</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => {
+                    setWorthwhile(true);
+                    setNoShow(false);
+                    setPrivateNote('');
+                    setFeedbackMeetup(item);
+                  }}
+                  style={styles.secondaryLinkBtn}
+                >
+                  <Ionicons name="chatbox-outline" size={14} color={COLORS.accent} />
+                  <Text style={[styles.secondaryLinkText, { color: COLORS.accent }]}>
+                    Private feedback
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           );
         }}
       />
+
+      <Modal
+        visible={feedbackMeetup !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFeedbackMeetup(null)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setFeedbackMeetup(null)}>
+          <Pressable style={styles.feedbackCard} onPress={() => undefined}>
+            <Text style={styles.feedbackTitle}>Private Meetup Feedback</Text>
+            <Text style={styles.feedbackSub}>
+              Only used to improve meetup quality and safety. Never shown publicly.
+            </Text>
+
+            <Text style={styles.feedbackLabel}>Was this meetup worthwhile?</Text>
+            <View style={styles.feedbackToggleRow}>
+              <TouchableOpacity
+                onPress={() => {
+                  setWorthwhile(true);
+                  setNoShow(false);
+                }}
+                style={[styles.togglePill, worthwhile && !noShow && styles.togglePillActive]}
+              >
+                <Text
+                  style={[
+                    styles.togglePillText,
+                    worthwhile && !noShow && { color: COLORS.surface },
+                  ]}
+                >
+                  Yes, worthwhile
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setWorthwhile(false)}
+                style={[styles.togglePill, !worthwhile && !noShow && styles.togglePillActive]}
+              >
+                <Text
+                  style={[
+                    styles.togglePillText,
+                    !worthwhile && !noShow && { color: COLORS.surface },
+                  ]}
+                >
+                  Not really
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  setNoShow(true);
+                  setWorthwhile(false);
+                }}
+                style={[styles.togglePill, noShow && styles.togglePillDanger]}
+              >
+                <Text style={[styles.togglePillText, noShow && { color: COLORS.surface }]}>
+                  No-show
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <Input
+              label="Private note (optional)"
+              value={privateNote}
+              onChangeText={setPrivateNote}
+              multiline
+              placeholder="Anything we should know?"
+            />
+
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button
+                title="Cancel"
+                variant="outline"
+                onPress={() => setFeedbackMeetup(null)}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title="Submit"
+                loading={submittingFeedback}
+                onPress={async () => {
+                  if (!feedbackMeetup) return;
+                  setSubmittingFeedback(true);
+                  try {
+                    try {
+                      await api.post(`/meetups/${feedbackMeetup.id}/feedback`, {
+                        worthwhile,
+                        noShow,
+                        privateNote: privateNote.trim() || undefined,
+                      });
+                    } catch (err: unknown) {
+                      const status = (err as { response?: { status?: number } })?.response?.status;
+                      if (status === 404 || status === 405) {
+                        await api.post(`/meetups/${feedbackMeetup.id}/confirm-attendance`, {
+                          attended: !noShow,
+                        });
+                        await SecureStore.setItemAsync(
+                          `chiya_guff_meetup_feedback_${feedbackMeetup.id}`,
+                          JSON.stringify({
+                            worthwhile,
+                            noShow,
+                            privateNote: privateNote.trim() || undefined,
+                            savedAt: new Date().toISOString(),
+                          }),
+                        );
+                      } else {
+                        throw err;
+                      }
+                    }
+                    setFeedbackMeetup(null);
+                    setModalState({
+                      title: 'Feedback saved',
+                      message: 'Thank you for helping keep Cup of Tea meetups meaningful.',
+                      icon: 'checkmark-circle-outline',
+                    });
+                    await loadMeetups(true);
+                  } catch (err: unknown) {
+                    const apiMsg = (err as { response?: { data?: { error?: { message?: string } } } })
+                      ?.response?.data?.error?.message;
+                    setFeedbackMeetup(null);
+                    setModalState({
+                      title: 'Could not save feedback',
+                      message: apiMsg || 'Please check your connection and try again.',
+                      icon: 'alert-circle-outline',
+                      destructive: true,
+                    });
+                  } finally {
+                    setSubmittingFeedback(false);
+                  }
+                }}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       <CustomModal
         visible={modalState !== null}
@@ -418,6 +595,83 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   segBtn: { flex: 1, paddingVertical: 9, borderRadius: 9, alignItems: 'center' },
+  secondaryLinksRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.surfaceMuted,
+    gap: 10,
+  },
+  secondaryLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 4,
+    flexShrink: 1,
+  },
+  secondaryLinkText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 12,
+    color: COLORS.primary,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(16, 16, 16, 0.48)',
+    justifyContent: 'center',
+    padding: SPACING.lg,
+  },
+  feedbackCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 20,
+    padding: 20,
+    width: '100%',
+    maxWidth: 500,
+    alignSelf: 'center',
+  },
+  feedbackTitle: { ...TYPOGRAPHY.h3, color: COLORS.dark },
+  feedbackSub: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.textSecondary,
+    marginTop: 4,
+    marginBottom: 14,
+  },
+  feedbackLabel: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 13,
+    color: COLORS.dark,
+    marginBottom: 8,
+  },
+  feedbackToggleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 14,
+  },
+  togglePill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.background,
+  },
+  togglePillActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  togglePillDanger: {
+    backgroundColor: COLORS.error,
+    borderColor: COLORS.error,
+  },
+  togglePillText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 12,
+    color: COLORS.dark,
+  },
   segBtnActive: { backgroundColor: COLORS.dark },
   segText: { fontFamily: FONTS.sansSemiBold, fontSize: 13, color: COLORS.dark },
   list: { paddingHorizontal: SPACING.md, paddingBottom: 110 },
@@ -426,8 +680,11 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 16,
+    padding: 20,
     marginTop: 12,
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
   },
   passTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
   dateBox: {

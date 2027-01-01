@@ -66,6 +66,26 @@ export class UpsertProfileDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
+  skillsOffered?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  skillsWanted?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(240)
+  currentGoal?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  availability?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
   interests?: string[];
 
   @IsOptional()

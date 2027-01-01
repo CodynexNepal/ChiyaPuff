@@ -31,6 +31,8 @@ import { DiscoverScreen } from '../screens/DiscoverScreen';
 import { CreateProposalScreen, ProposalsScreen } from '../screens/ProposalsScreen';
 import { MeetupsScreen } from '../screens/MeetupsScreen';
 import { CreateProblemScreen, ProblemsScreen } from '../screens/ProblemsScreen';
+import { RoomsScreen } from '../screens/RoomsScreen';
+import { CirclesScreen } from '../screens/CirclesScreen';
 import { FeedScreen } from '../screens/FeedScreen';
 import { CreateStoryScreen } from '../screens/StoriesScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
@@ -370,6 +372,8 @@ export function RootNavigator() {
             <>
               <Stack.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />
               <Stack.Screen name="Problems" component={ProblemsScreen} options={{ title: 'Problem of the Day' }} />
+              <Stack.Screen name="Rooms" component={RoomsScreen} options={{ title: 'Build Together Rooms' }} />
+              <Stack.Screen name="Circles" component={CirclesScreen} options={{ title: 'Tea Circles' }} />
               <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: 'Notifications' }} />
               <Stack.Screen name="Chats" component={ChatsListScreen} options={{ headerShown: false }} />
               <Stack.Screen name="ChatThread" component={ChatThreadScreen} options={{ title: 'Chat' }} />
@@ -377,7 +381,7 @@ export function RootNavigator() {
               <Stack.Screen
                 name="CreateProposal"
                 component={CreateProposalScreen}
-                options={{ title: 'Send Chiya Proposal', animation: 'fade_from_bottom' }}
+                options={{ title: 'Send Tea Proposal', animation: 'fade_from_bottom' }}
               />
               <Stack.Screen
                 name="CreateProblem"
@@ -387,7 +391,7 @@ export function RootNavigator() {
               <Stack.Screen
                 name="CreateStory"
                 component={CreateStoryScreen}
-                options={{ title: 'Share Guff Story', animation: 'fade_from_bottom' }}
+                options={{ title: 'Share Tea Story', animation: 'fade_from_bottom' }}
               />
             </>
           )}

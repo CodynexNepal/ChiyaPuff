@@ -34,7 +34,7 @@ export default function AdminLoginPage() {
       const { user } = res.data.data;
       if (!['MODERATOR', 'ADMIN', 'SUPER_ADMIN'].includes(user.role)) {
         await api.post('/auth/logout').catch(() => {});
-        setErrorMsg('Access restricted to authorized Chiya Guff operators.');
+        setErrorMsg('Access restricted to authorized Tea operators.');
         return;
       }
       router.push('/');
@@ -56,9 +56,9 @@ export default function AdminLoginPage() {
           <p className="text-[11px] font-bold uppercase tracking-widest text-accent">
             Welcome Back
           </p>
-          <h1 className="mt-1 font-display text-3xl font-semibold text-dark">Chiya Puff</h1>
+          <h1 className="mt-1 font-display text-3xl font-semibold text-dark">Cup of Tea</h1>
           <p className="mt-1.5 text-sm text-secondary">
-            Sign in to the Chiya Puff operations &amp; moderation workspace.
+            Sign in to the Cup of Tea operations &amp; moderation workspace.
           </p>
         </div>
 

@@ -88,17 +88,17 @@ export function Button({
   );
 }
 
-export function Input({
-  label,
-  error,
-  ...props
-}: TextInputProps & { label: string; error?: string }) {
+export const Input = React.forwardRef<
+  React.ComponentRef<typeof TextInput>,
+  TextInputProps & { label: string; error?: string }
+>(function Input({ label, error, ...props }, ref) {
   const [focused, setFocused] = useState(false);
 
   return (
     <View style={styles.inputGroup}>
       <Text style={styles.inputLabel}>{label}</Text>
       <TextInput
+        ref={ref}
         placeholderTextColor={COLORS.textSecondary}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
@@ -113,7 +113,7 @@ export function Input({
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
     </View>
   );
-}
+});
 
 export function Card({
   children,

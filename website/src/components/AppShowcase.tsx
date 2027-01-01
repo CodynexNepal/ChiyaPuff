@@ -24,14 +24,14 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     points: [
       'Search by profession, skill tags, or industry topics',
       'Optional Nearby filter using approximate area (~1.1 km)',
-      'Follow builders directly or send a Chiya Proposal in one tap',
+      'Follow builders directly or send a Tea Proposal in one tap',
     ],
     screenshot: '/screenshots/discover-cards.png',
     icon: <Compass className="h-4 w-4" />,
   },
   {
     id: 'proposals',
-    label: 'Chiya Proposals',
+    label: 'Tea Proposals',
     title: 'Structured invitations to meet in public',
     summary:
       'Replace awkward cold DMs with a clear agenda: propose a topic, pick a time and duration, and pin a public cafe or coworking space on the map.',
@@ -49,7 +49,7 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     label: 'Stories & Ideas',
     title: 'Document what came out of the meetup',
     summary:
-      'After meeting over chiya, publish a Guff Story with photos, key takeaways, and collaboration outcomes—or post a real-world problem to find co-builders.',
+      'After meeting over tea, publish a Tea Story with photos, key takeaways, and collaboration outcomes—or post a real-world problem to find co-builders.',
     points: [
       'Switch between Latest community posts and people you follow',
       'Attach photos, full story notes, and collaboration outcomes',
@@ -123,7 +123,7 @@ export function AppShowcase() {
           <div className="overflow-hidden rounded-[1.8rem] bg-cream">
             <img
               src={current.screenshot}
-              alt={`${current.label} screen in Chiya Puff`}
+              alt={`${current.label} screen in Cup of Tea`}
               className="h-auto w-full object-cover"
             />
           </div>
@@ -134,7 +134,7 @@ export function AppShowcase() {
             <div className="overflow-hidden rounded-[1.6rem] bg-cream">
               <img
                 src={current.secondaryScreenshot}
-                alt={`${current.label} secondary view in Chiya Puff`}
+                alt={`${current.label} secondary view in Cup of Tea`}
                 className="h-auto w-full object-cover"
               />
             </div>

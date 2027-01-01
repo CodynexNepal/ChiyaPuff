@@ -11,7 +11,7 @@ async function bootstrap() {
   configureNestApp(app, config);
 
   const swaggerConfig = new DocumentBuilder()
-    .setTitle('Chiya Puff API')
+    .setTitle('Cup of Tea API')
     .setDescription('One cup. Two strangers. Endless possibilities.')
     .setVersion('1.0')
     .addBearerAuth()
@@ -20,7 +20,7 @@ async function bootstrap() {
   SwaggerModule.setup('docs', app, document);
 
   await app.listen(config.port, '0.0.0.0');
-  console.log(`Chiya Puff Backend listening on http://0.0.0.0:${config.port}${config.apiPrefix}`);
+  console.log(`Cup of Tea Backend listening on http://0.0.0.0:${config.port}${config.apiPrefix}`);
 }
 
 void bootstrap();

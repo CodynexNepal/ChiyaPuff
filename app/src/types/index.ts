@@ -9,11 +9,17 @@ export interface UserProfile {
   profession: string | null;
   experienceYears?: number;
   bio: string | null;
+  currentGoal?: string | null;
+  availability?: string | null;
+  emailVerified?: boolean;
+  verificationChecks?: string[];
   discussionTopics?: string[];
   collaborationGoals?: string[];
   startupInterests?: string[];
   completedGuffsCount: number;
   skills: string[];
+  skillsOffered?: string[];
+  skillsWanted?: string[];
   interests: string[];
   followersCount?: number;
   followingCount?: number;
@@ -21,6 +27,14 @@ export interface UserProfile {
   isFollowing?: boolean;
   isOnline?: boolean;
   lastSeenAt?: string | null;
+}
+
+export interface SynergyMatch extends UserProfile {
+  synergyScore: number;
+  matchReasons: string[];
+  matchedProblemId?: string | null;
+  matchedProblemTitle?: string | null;
+  suggestedIcebreaker: string;
 }
 
 export interface AuthUser {
@@ -95,7 +109,9 @@ export interface ProblemItem {
   location?: string | null;
   requiredSkills: string[];
   expectedOutcome: string;
-  status: 'OPEN' | 'IN_DISCUSSION' | 'RESOLVED' | 'ARCHIVED';
+  opportunityCategory?: 'PROBLEM' | 'BUILDING_NOW' | 'COLLABORATION' | 'GUFF_STORY' | 'DISCUSSION';
+  opportunityMeta?: Record<string, string> | null;
+  status: 'OPEN' | 'IN_DISCUSSION' | 'EXPLORING' | 'TEAM_FORMED' | 'RESOLVED' | 'SOLVED' | 'CLOSED' | 'ARCHIVED';
   createdAt: string;
   author: {
     id: string;
@@ -138,6 +154,8 @@ export interface FeedItem {
     dislikes: number;
     myReaction: 'LIKE' | 'DISLIKE' | null;
   };
+  commentsCount?: number;
+  isFollowingAuthor?: boolean;
 }
 
 export interface NotificationItem {

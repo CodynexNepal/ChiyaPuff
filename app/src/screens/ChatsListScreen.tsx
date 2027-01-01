@@ -152,7 +152,7 @@ export function ChatsListScreen({
           const isOnline = item.peerPresence?.status === 'ONLINE';
           const preview = item.lastMessage?.deletedForEveryoneAt
             ? 'Message deleted'
-            : item.lastMessage?.body || (item.lastMessage ? `[${item.lastMessage.type}]` : 'Say hello over chiya...');
+            : item.lastMessage?.body || (item.lastMessage ? `[${item.lastMessage.type}]` : 'Say hello over tea...');
           const isMine = item.lastMessage?.senderId === me?.id;
 
           return (

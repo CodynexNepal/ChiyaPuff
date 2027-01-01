@@ -6,6 +6,7 @@ import {
   CancelMeetupDto,
   ConfirmAttendanceDto,
   ListMeetupsQueryDto,
+  MeetupFeedbackDto,
   RescheduleMeetupDto,
 } from './dto/meetups.dto';
 import { MeetupsService } from './meetups.service';
@@ -52,5 +53,14 @@ export class MeetupsController {
     @Body() dto: ConfirmAttendanceDto,
   ) {
     return this.meetupsService.confirmAttendance(user.id, id, dto);
+  }
+
+  @Post(':id/feedback')
+  submitFeedback(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: MeetupFeedbackDto,
+  ) {
+    return this.meetupsService.submitFeedback(user.id, id, dto);
   }
 }

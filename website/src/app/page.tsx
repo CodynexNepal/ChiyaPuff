@@ -18,13 +18,13 @@ function ChiyaLogo() {
     <div className="flex items-center gap-2.5">
       <img
         src="/logo.png"
-        alt="Chiya Puff logo"
+        alt="Cup of Tea logo"
         width={36}
         height={36}
         className="h-9 w-9 rounded-xl border border-sand bg-white object-cover"
       />
       <span className="font-display text-xl font-bold tracking-tight text-ink">
-        Chiya Puff
+        Cup of Tea
       </span>
     </div>
   );
@@ -40,7 +40,7 @@ const WORKFLOW_STEPS = [
   },
   {
     step: '2',
-    title: 'Send a Chiya Proposal',
+    title: 'Send a Tea Proposal',
     description:
       'Propose a clear conversation topic, time, duration, and public cafe or coworking spot with an optional map pin so both sides know what to expect.',
     icon: <MapPin className="h-5 w-5 text-chai" />,
@@ -49,14 +49,14 @@ const WORKFLOW_STEPS = [
     step: '3',
     title: 'Meet offline & confirm',
     description:
-      'Add confirmed meetups directly to your device calendar, coordinate in real-time chat, and confirm attendance after your cup of chiya.',
+      'Add confirmed meetups directly to your device calendar, coordinate in real-time chat, and confirm attendance after your cup of tea.',
     icon: <Coffee className="h-5 w-5 text-chai" />,
   },
   {
     step: '4',
     title: 'Share stories & solve problems',
     description:
-      'Publish a Guff Story with photos and takeaways from your conversation, or post a Problem of the Day to invite collaborators.',
+      'Publish a Tea Story with photos and takeaways from your conversation, or post a Problem of the Day to invite collaborators.',
     icon: <Lightbulb className="h-5 w-5 text-chai" />,
   },
 ];
@@ -81,29 +81,29 @@ const AUDIENCE = [
 
 const FAQS = [
   {
-    question: 'What is Chiya Puff?',
+    question: 'What is Cup of Tea?',
     answer:
-      'Chiya Puff is a real-world networking and collaboration app that helps founders, software engineers, designers, and problem-solvers meet face-to-face over 45-minute coffee or chiya conversations.',
+      'Cup of Tea is a real-world networking and collaboration app that helps founders, software engineers, designers, and problem-solvers meet face-to-face over 45-minute coffee or chiya conversations.',
   },
   {
-    question: 'Is Chiya Puff a dating app?',
+    question: 'Is Cup of Tea a dating app?',
     answer:
-      'No. Chiya Puff is strictly built for professional networking, startup collaboration, mentorship, and problem solving in public cafes and coworking spaces.',
+      'No. Cup of Tea is strictly built for professional networking, startup collaboration, mentorship, and problem solving in public cafes and coworking spaces.',
   },
   {
-    question: 'How do Chiya Proposals work?',
+    question: 'How do Tea Proposals work?',
     answer:
-      'Instead of sending vague cold messages, you send a structured Chiya Proposal with a conversation topic, proposed time, duration, and public cafe or GPS pin. Both people confirm before meeting and can sync it to their calendar.',
+      'Instead of sending vague cold messages, you send a structured Tea Proposal with a conversation topic, proposed time, duration, and public cafe or GPS pin. Both people confirm before meeting and can sync it to their calendar.',
   },
   {
-    question: 'How does Chiya Puff protect my location privacy?',
+    question: 'How does Cup of Tea protect my location privacy?',
     answer:
       'Discover filters use approximate city or neighborhood radius (~1.1 km) and never broadcast your exact home address. Public map pins are only shared inside specific meetup proposals.',
   },
   {
-    question: 'Which platforms does Chiya Puff support?',
+    question: 'Which platforms does Cup of Tea support?',
     answer:
-      'Chiya Puff is currently available as a direct Android APK download. iOS support via TestFlight and the App Store is planned next.',
+      'Cup of Tea is currently available as a direct Android APK download. iOS support via TestFlight and the App Store is planned next.',
   },
 ];
 
@@ -112,7 +112,7 @@ const STRUCTURED_DATA = {
   '@graph': [
     {
       '@type': 'Organization',
-      name: 'Chiya Puff',
+      name: 'Cup of Tea',
       url: siteUrl,
       logo: `${siteUrl}/logo.png`,
       description:
@@ -120,11 +120,11 @@ const STRUCTURED_DATA = {
     },
     {
       '@type': 'SoftwareApplication',
-      name: 'Chiya Puff',
+      name: 'Cup of Tea',
       operatingSystem: 'Android',
       applicationCategory: 'SocialNetworkingApplication',
       description:
-        'Discover builders nearby, send structured 45-minute Chiya Proposals, coordinate in real-time chat, and share Guff Stories.',
+        'Discover builders nearby, send structured 45-minute Tea Proposals, coordinate in real-time chat, and share Tea Stories.',
       creator: {
         '@type': 'Organization',
         name: 'Codynex Nepal — Software Engineering & Digital Product Company',
@@ -170,7 +170,7 @@ export default function HomePage() {
               </h1>
 
               <p className="max-w-xl text-base leading-relaxed text-ink/75 sm:text-lg">
-                Chiya Puff is a networking and collaboration app that turns online
+                Cup of Tea is a networking and collaboration app that turns online
                 introductions into purposeful offline conversations over tea or
                 coffee—around startups, technology, and real-world problem solving.
               </p>
@@ -178,7 +178,7 @@ export default function HomePage() {
               <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
                 <a
                   href="/base.apk"
-                  download="Chiya-Puff.apk"
+                  download="Cup-of-Tea.apk"
                   className="inline-flex justify-center rounded-full bg-espresso px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-chai"
                 >
                   Download Android APK
@@ -203,7 +203,7 @@ export default function HomePage() {
                   <div className="overflow-hidden rounded-[1.8rem] bg-cream sm:rounded-[1.85rem]">
                     <img
                       src="/screenshots/discover-hero.png"
-                      alt="Chiya Puff Discover screen"
+                      alt="Cup of Tea Discover screen"
                       className="h-auto w-full object-cover"
                     />
                   </div>
@@ -212,7 +212,7 @@ export default function HomePage() {
                   <div className="overflow-hidden rounded-[1.5rem] bg-cream">
                     <img
                       src="/screenshots/feed-stories.png"
-                      alt="Chiya Puff Stories and Ideas feed"
+                      alt="Cup of Tea Stories and Ideas feed"
                       className="h-auto w-full object-cover"
                     />
                   </div>
@@ -227,7 +227,7 @@ export default function HomePage() {
         <div className="mx-auto max-w-6xl px-5 sm:px-8">
           <div className="max-w-2xl">
             <h2 className="font-display text-3xl font-semibold text-ink sm:text-4xl">
-              What Chiya Puff does
+              What Cup of Tea does
             </h2>
             <p className="mt-3 text-base leading-relaxed text-ink/75">
               Every part of the product is designed to move two people from a
@@ -266,7 +266,7 @@ export default function HomePage() {
               Inside the actual app
             </h2>
             <p className="mt-3 text-base leading-relaxed text-ink/75">
-              No mockups—inspect the real Android and iOS screens powering Chiya Puff.
+              No mockups—inspect the real Android and iOS screens powering Cup of Tea.
             </p>
           </div>
 
@@ -279,7 +279,7 @@ export default function HomePage() {
         <div className="mx-auto max-w-6xl px-5 sm:px-8">
           <div className="max-w-2xl">
             <h2 className="font-display text-3xl font-semibold text-ink sm:text-4xl">
-              Who uses Chiya Puff
+              Who uses Cup of Tea
             </h2>
             <p className="mt-3 text-base leading-relaxed text-ink/75">
               People who prefer one honest 45-minute conversation over a hundred
@@ -316,7 +316,7 @@ export default function HomePage() {
               Frequently asked questions
             </h2>
             <p className="mt-3 text-base leading-relaxed text-ink/75">
-              Straight answers on how Chiya Puff works, who it is built for, and how privacy is handled.
+              Straight answers on how Cup of Tea works, who it is built for, and how privacy is handled.
             </p>
           </div>
 
@@ -343,7 +343,7 @@ export default function HomePage() {
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-8 px-4 sm:px-8 lg:flex-row lg:items-center">
           <div className="max-w-xl">
             <h2 className="font-display text-3xl font-semibold sm:text-4xl">
-              Start your next conversation over chiya.
+              Start your next conversation over tea.
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-white/75 sm:text-base">
               Available now for Android (APK). Built for purposeful offline
@@ -353,7 +353,7 @@ export default function HomePage() {
           <div className="flex flex-wrap gap-3">
             <a
               href="/base.apk"
-              download="Chiya-Puff.apk"
+              download="Cup-of-Tea.apk"
               className="rounded-full bg-white px-6 py-3 text-sm font-semibold text-espresso transition-opacity hover:opacity-90"
             >
               Download Android APK
@@ -425,7 +425,7 @@ export default function HomePage() {
                 <li>
                   <a
                     href="/base.apk"
-                    download="Chiya-Puff.apk"
+                    download="Cup-of-Tea.apk"
                     className="transition-colors hover:text-chai"
                   >
                     Get the app (APK)
@@ -446,7 +446,7 @@ export default function HomePage() {
           </div>
 
           <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-sand pt-6 text-xs text-ink/60 sm:flex-row sm:items-center">
-            <p>&copy; {new Date().getFullYear()} Chiya Puff. All rights reserved.</p>
+            <p>&copy; {new Date().getFullYear()} Cup of Tea. All rights reserved.</p>
             <p>
               Developed by{' '}
               <a
