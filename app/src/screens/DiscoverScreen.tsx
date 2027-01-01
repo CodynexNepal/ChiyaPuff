@@ -334,7 +334,8 @@ export function DiscoverScreen({
                     </View>
 
                     <Text style={styles.synergyReasonSingle}>
-                      {match.matchReasons[0] || 'Complementary skills & shared interests'}
+                      {match.matchReasons.find((r) => !r.toLowerCase().includes('active now')) ||
+                        'Complementary skills & shared interests'}
                     </Text>
                   </View>
 

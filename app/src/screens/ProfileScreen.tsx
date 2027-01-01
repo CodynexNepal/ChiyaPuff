@@ -272,60 +272,7 @@ export function ProfileScreen({
           style={styles.avatarWrap}
         >
           <Avatar name={profile.fullName} uri={profile.avatarUrl} size={84} />
-          {reputation &&
-      (reputation.summary.meetupsKept > 0 ||
-        reputation.summary.helpConfirmed > 0 ||
-        reputation.summary.projectsShipped > 0) ? (
-        <Card style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Verified Evidence</Text>
-          <Text style={styles.bio}>
-            {reputation.summary.meetupsKept} meetups kept · {reputation.summary.helpConfirmed}{' '}
-            help confirmed · {reputation.summary.projectsShipped} projects shipped
-          </Text>
-          {reputation.evidence.slice(0, 3).map((ev) => (
-            <Text key={ev.id} style={[styles.verifyText, { color: COLORS.textSecondary, marginTop: 6 }]}>
-              • {ev.evidence}
-            </Text>
-          ))}
-        </Card>
-      ) : null}
-
-      {isOwn && analytics ? (
-        <Card style={styles.sectionCard}>
-          <View style={styles.analyticsHeaderRow}>
-            <Text style={styles.sectionTitle}>Reach &amp; Profile Views (7d)</Text>
-            {analytics.recentViewers.length > 0 ? (
-              <TouchableOpacity onPress={() => setViewersModalOpen(true)} hitSlop={8}>
-                <Text style={styles.analyticsLink}>See viewers</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-          <View style={styles.analyticsGrid}>
-            <TouchableOpacity
-              style={styles.analyticsCell}
-              activeOpacity={analytics.recentViewers.length > 0 ? 0.75 : 1}
-              onPress={() => {
-                if (analytics.recentViewers.length > 0) setViewersModalOpen(true);
-              }}
-            >
-              <Text style={styles.statNum}>{analytics.profileViews7d}</Text>
-              <Text style={styles.statLabel}>Profile views</Text>
-            </TouchableOpacity>
-            <View style={styles.statDivider} />
-            <View style={styles.analyticsCell}>
-              <Text style={styles.statNum}>{analytics.contentImpressions7d}</Text>
-              <Text style={styles.statLabel}>Impressions</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.analyticsCell}>
-              <Text style={styles.statNum}>{analytics.engagementRatePct}%</Text>
-              <Text style={styles.statLabel}>Engagement</Text>
-            </View>
-          </View>
-        </Card>
-      ) : null}
-
-      {isOwn ? (
+          {isOwn ? (
             <View style={styles.avatarEditBadge}>
               {uploadingAvatar ? (
                 <ActivityIndicator size="small" color={COLORS.surface} />
@@ -442,8 +389,14 @@ export function ProfileScreen({
                     title: profile.fullName,
                   });
                 }
-              } catch {
-                // Handled gracefully
+              } catch (err: unknown) {
+                const msg = (err as { response?: { data?: { error?: { message?: string } } } })
+                  ?.response?.data?.error?.message;
+                setAvatarNotice({
+                  title: 'Chat unavailable',
+                  message: msg || 'Chat opens once a Tea Proposal is accepted.',
+                  destructive: false,
+                });
               } finally {
                 setChatLoading(false);
               }
@@ -601,6 +554,56 @@ export function ProfileScreen({
 
       {isOwn ? (
         <>
+          <View style={styles.hubGrid}>
+            <TouchableOpacity
+              style={styles.hubTile}
+              onPress={() => navigation.navigate('Analytics')}
+              activeOpacity={0.85}
+            >
+              <View style={styles.menuIcon}>
+                <Ionicons name="bar-chart-outline" size={18} color={COLORS.primary} />
+              </View>
+              <Text style={styles.hubTileTitle}>Analytics</Text>
+              <Text style={styles.hubTileSub}>Reach &amp; impact</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.hubTile}
+              onPress={() => navigation.navigate('Rooms')}
+              activeOpacity={0.85}
+            >
+              <View style={styles.menuIcon}>
+                <Ionicons name="construct-outline" size={18} color={COLORS.primary} />
+              </View>
+              <Text style={styles.hubTileTitle}>Build Rooms</Text>
+              <Text style={styles.hubTileSub}>Tasks &amp; updates</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.hubTile}
+              onPress={() => navigation.navigate('Circles')}
+              activeOpacity={0.85}
+            >
+              <View style={styles.menuIcon}>
+                <Ionicons name="people-circle-outline" size={18} color={COLORS.primary} />
+              </View>
+              <Text style={styles.hubTileTitle}>Tea Circles</Text>
+              <Text style={styles.hubTileSub}>Small group RSVPs</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.hubTile}
+              onPress={() => navigation.navigate('Problems')}
+              activeOpacity={0.85}
+            >
+              <View style={styles.menuIcon}>
+                <Ionicons name="bulb-outline" size={18} color={COLORS.primary} />
+              </View>
+              <Text style={styles.hubTileTitle}>Challenges</Text>
+              <Text style={styles.hubTileSub}>Problem of the Day</Text>
+            </TouchableOpacity>
+          </View>
+
           <Card style={styles.menuCard}>
             <TouchableOpacity
               style={styles.menuRow}
@@ -636,50 +639,6 @@ export function ProfileScreen({
               ) : (
                 <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
               )}
-            </TouchableOpacity>
-            <View style={styles.menuDivider} />
-            <TouchableOpacity
-              style={styles.menuRow}
-              onPress={() => navigation.navigate('Problems')}
-            >
-              <View style={styles.menuIcon}>
-                <Ionicons name="bulb-outline" size={18} color={COLORS.primary} />
-              </View>
-              <Text style={styles.menuLabel}>Problem of the Day</Text>
-              <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
-            </TouchableOpacity>
-            <View style={styles.menuDivider} />
-            <TouchableOpacity
-              style={styles.menuRow}
-              onPress={() => navigation.navigate('Rooms')}
-            >
-              <View style={styles.menuIcon}>
-                <Ionicons name="construct-outline" size={18} color={COLORS.primary} />
-              </View>
-              <Text style={styles.menuLabel}>Build Together Rooms</Text>
-              <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
-            </TouchableOpacity>
-            <View style={styles.menuDivider} />
-            <TouchableOpacity
-              style={styles.menuRow}
-              onPress={() => navigation.navigate('Circles')}
-            >
-              <View style={styles.menuIcon}>
-                <Ionicons name="people-circle-outline" size={18} color={COLORS.primary} />
-              </View>
-              <Text style={styles.menuLabel}>Tea Circles</Text>
-              <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
-            </TouchableOpacity>
-            <View style={styles.menuDivider} />
-            <TouchableOpacity
-              style={styles.menuRow}
-              onPress={() => navigation.navigate('Analytics')}
-            >
-              <View style={styles.menuIcon}>
-                <Ionicons name="bar-chart-outline" size={18} color={COLORS.primary} />
-              </View>
-              <Text style={styles.menuLabel}>Creator &amp; Impact Analytics</Text>
-              <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
             </TouchableOpacity>
             <View style={styles.menuDivider} />
             <TouchableOpacity
@@ -1050,6 +1009,31 @@ const styles = StyleSheet.create({
   analyticsCell: {
     flex: 1,
     alignItems: 'center',
+  },
+  hubGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  hubTile: {
+    width: '48.3%',
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 16,
+  },
+  hubTileTitle: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 14.5,
+    color: COLORS.dark,
+    marginTop: 10,
+  },
+  hubTileSub: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginTop: 2,
   },
   presenceChip: {
     flexDirection: 'row',

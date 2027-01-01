@@ -602,10 +602,8 @@ export class DiscoverService {
       if (distanceKm !== null && distanceKm <= 10) {
         reasons.push({
           weight: geoScore + presenceScore,
-          text: `${distanceKm} km away${isOnline ? ' • Active now' : ''}`,
+          text: `${distanceKm} km away`,
         });
-      } else if (isOnline) {
-        reasons.push({ weight: 5, text: 'Active now for a quick chiya' });
       }
 
       // 4. Trust & follow-through reputation (0-15)
