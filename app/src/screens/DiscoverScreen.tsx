@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   Image,
+  Keyboard,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -35,6 +36,8 @@ export function DiscoverScreen({
   const [synergyMatches, setSynergyMatches] = useState<SynergyMatch[]>([]);
   const [synergyLoading, setSynergyLoading] = useState(true);
   const [q, setQ] = useState('');
+  const [debouncedQ, setDebouncedQ] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [activeChip, setActiveChip] = useState('All');
   const [nearby, setNearby] = useState(false);
   const [nearbyCoords, setNearbyCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -76,6 +79,13 @@ export function DiscoverScreen({
     }
   };
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQ(q);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [q]);
+
   const loadPeople = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
@@ -83,7 +93,7 @@ export function DiscoverScreen({
       const chipQuery = activeChip !== 'All' ? activeChip : undefined;
       const res = await api.get('/discover', {
         params: {
-          ...(q.trim() ? { q: q.trim() } : chipQuery ? { q: chipQuery } : {}),
+          ...(debouncedQ.trim() ? { q: debouncedQ.trim() } : chipQuery ? { q: chipQuery } : {}),
           ...(nearby ? { nearby: 'true' } : {}),
           ...(nearby && nearbyCoords ? { lat: nearbyCoords.lat, lng: nearbyCoords.lng } : {}),
           page,
@@ -103,7 +113,7 @@ export function DiscoverScreen({
       setLoading(false);
       setRefreshing(false);
     }
-  }, [q, activeChip, nearby, nearbyCoords, page]);
+  }, [debouncedQ, activeChip, nearby, nearbyCoords, page]);
 
   const requestLocationAndFilter = async () => {
     setLocatingNearby(true);
@@ -162,6 +172,34 @@ export function DiscoverScreen({
 
   const firstName = me?.profile?.fullName?.split(' ')[0] || 'Friend';
 
+  const searchSuggestions = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    if (!term) {
+      return { topics: [] as string[], people: [] as UserProfile[] };
+    }
+    const topicSet = new Set<string>();
+    for (const chip of QUICK_FILTERS) {
+      if (chip !== 'All' && chip.toLowerCase().includes(term)) {
+        topicSet.add(chip);
+      }
+    }
+    for (const person of people) {
+      for (const s of person.skills || []) {
+        if (s.toLowerCase().includes(term)) topicSet.add(s);
+      }
+      for (const i of person.interests || []) {
+        if (i.toLowerCase().includes(term)) topicSet.add(i);
+      }
+      if (person.profession && person.profession.toLowerCase().includes(term)) {
+        topicSet.add(person.profession);
+      }
+    }
+    return {
+      topics: Array.from(topicSet).slice(0, 6),
+      people: people.slice(0, 4),
+    };
+  }, [q, people]);
+
   const toggleFollow = async (person: UserProfile) => {
     const nextState = !person.isFollowing;
     setFollowingId(person.id);
@@ -183,7 +221,7 @@ export function DiscoverScreen({
     }
   };
 
-  const renderHeader = () => (
+  const headerElement = (
     <View style={styles.headerWrap}>
       {/* Editorial Intro Block */}
       <View style={styles.editorialTop}>
@@ -198,15 +236,31 @@ export function DiscoverScreen({
         <Ionicons name="search-outline" size={18} color={COLORS.textSecondary} />
         <TextInput
           value={q}
-          onChangeText={setQ}
-          onSubmitEditing={() => loadPeople()}
+          onFocus={() => setSearchFocused(true)}
+          onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
+          onChangeText={(text) => {
+            setPage(1);
+            setQ(text);
+          }}
+          onSubmitEditing={() => {
+            setPage(1);
+            setDebouncedQ(q);
+            setSearchFocused(false);
+          }}
           returnKeyType="search"
           placeholder="Search founders, skills, topics"
           placeholderTextColor={COLORS.textSecondary}
           style={styles.searchInput}
         />
         {q.length > 0 ? (
-          <TouchableOpacity onPress={() => setQ('')} hitSlop={8}>
+          <TouchableOpacity
+            onPress={() => {
+              setPage(1);
+              setQ('');
+              setDebouncedQ('');
+            }}
+            hitSlop={8}
+          >
             <Ionicons name="close-circle" size={18} color={COLORS.textSecondary} />
           </TouchableOpacity>
         ) : null}
@@ -229,6 +283,92 @@ export function DiscoverScreen({
           </Text>
         </TouchableOpacity>
       </View>
+
+      {/* Live Search Options Dropdown */}
+      {searchFocused && q.trim().length > 0 ? (
+        <View style={[styles.searchDropdown, SHADOWS.md]}>
+          {loading && searchSuggestions.people.length === 0 ? (
+            <View style={styles.searchDropdownLoading}>
+              <ActivityIndicator size="small" color={COLORS.primary} />
+              <Text style={styles.searchDropdownHint}>Searching members &amp; topics...</Text>
+            </View>
+          ) : null}
+
+          {searchSuggestions.topics.length > 0 ? (
+            <View style={styles.searchDropdownSection}>
+              <Text style={styles.searchDropdownLabel}>Skills &amp; Topics</Text>
+              <View style={styles.searchDropdownPills}>
+                {searchSuggestions.topics.map((topic) => (
+                  <TouchableOpacity
+                    key={topic}
+                    onPress={() => {
+                      setPage(1);
+                      setQ(topic);
+                      setDebouncedQ(topic);
+                      setSearchFocused(false);
+                      Keyboard.dismiss();
+                    }}
+                    style={styles.searchTopicPill}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="search-outline" size={12} color={COLORS.primary} />
+                    <Text style={styles.searchTopicPillText}>{topic}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          {searchSuggestions.people.length > 0 ? (
+            <View style={styles.searchDropdownSection}>
+              <Text style={styles.searchDropdownLabel}>People</Text>
+              {searchSuggestions.people.map((person) => {
+                const avatarUri = resolveMediaUrl(person.avatarUrl);
+                const initials = (person.fullName || 'M')
+                  .split(' ')
+                  .filter(Boolean)
+                  .map((p) => p[0])
+                  .join('')
+                  .slice(0, 2)
+                  .toUpperCase();
+                return (
+                  <TouchableOpacity
+                    key={person.id}
+                    onPress={() => {
+                      setSearchFocused(false);
+                      Keyboard.dismiss();
+                      navigation.navigate('UserProfile', { userId: person.id });
+                    }}
+                    style={styles.searchPersonRow}
+                    activeOpacity={0.8}
+                  >
+                    {avatarUri ? (
+                      <Image source={{ uri: avatarUri }} style={styles.searchPersonAvatar} />
+                    ) : (
+                      <View style={styles.searchPersonFallback}>
+                        <Text style={styles.searchPersonFallbackText}>{initials}</Text>
+                      </View>
+                    )}
+                    <View style={styles.searchPersonMeta}>
+                      <Text style={styles.searchPersonName} numberOfLines={1}>
+                        {person.fullName}
+                      </Text>
+                      <Text style={styles.searchPersonSub} numberOfLines={1}>
+                        {[person.profession || 'Builder', person.city].filter(Boolean).join(' · ')}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={15} color={COLORS.textSecondary} />
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ) : !loading && searchSuggestions.topics.length === 0 ? (
+            <Text style={styles.searchDropdownHint}>
+              No matching people or topics for &ldquo;{q.trim()}&rdquo;
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
 
       {/* Filter Strip */}
       <ScrollView
@@ -257,7 +397,7 @@ export function DiscoverScreen({
       </ScrollView>
 
       {/* Recommended for Tea */}
-      {synergyLoading || synergyMatches.length > 0 ? (
+      {!q.trim() && (synergyLoading || synergyMatches.length > 0) ? (
         <View style={styles.synergySection}>
           <View style={styles.synergyHeaderRow}>
             <Text style={styles.synergyTitle}>Recommended for Tea</Text>
@@ -379,7 +519,8 @@ export function DiscoverScreen({
         ref={listRef}
         data={people}
         keyExtractor={(item) => item.id}
-        ListHeaderComponent={renderHeader}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={headerElement}
         ListFooterComponent={
           <PaginationBar
             page={page}
@@ -980,5 +1121,92 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.sansSemiBold,
     fontSize: 13,
     color: COLORS.surface,
+  },
+  searchDropdown: {
+    marginTop: 8,
+    backgroundColor: COLORS.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 12,
+    gap: 10,
+  },
+  searchDropdownLoading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 4,
+  },
+  searchDropdownHint: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 13,
+    color: COLORS.textSecondary,
+  },
+  searchDropdownSection: {
+    gap: 6,
+  },
+  searchDropdownLabel: {
+    fontFamily: FONTS.sansBold,
+    fontSize: 11,
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+    color: COLORS.textSecondary,
+  },
+  searchDropdownPills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  searchTopicPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.primarySoft,
+  },
+  searchTopicPillText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 12.5,
+    color: COLORS.primary,
+  },
+  searchPersonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 6,
+  },
+  searchPersonAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+  },
+  searchPersonFallback: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: COLORS.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchPersonFallbackText: {
+    fontFamily: FONTS.sansBold,
+    fontSize: 12,
+    color: COLORS.primary,
+  },
+  searchPersonMeta: {
+    flex: 1,
+    minWidth: 0,
+  },
+  searchPersonName: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 14,
+    color: COLORS.dark,
+  },
+  searchPersonSub: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 12,
+    color: COLORS.textSecondary,
   },
 });

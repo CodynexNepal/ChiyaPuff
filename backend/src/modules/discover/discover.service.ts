@@ -125,18 +125,20 @@ export class DiscoverService {
           ...(query.profession
             ? { profession: { contains: query.profession, mode: 'insensitive' } }
             : {}),
-          ...(query.q
-            ? {
-                OR: [
-                  { fullName: { contains: query.q, mode: 'insensitive' } },
-                  { profession: { contains: query.q, mode: 'insensitive' } },
-                  { bio: { contains: query.q, mode: 'insensitive' } },
-                  { city: { contains: query.q, mode: 'insensitive' } },
-                ],
-              }
-            : {}),
         },
       },
+      ...(query.q
+        ? {
+            OR: [
+              { profile: { is: { fullName: { contains: query.q, mode: 'insensitive' } } } },
+              { profile: { is: { profession: { contains: query.q, mode: 'insensitive' } } } },
+              { profile: { is: { bio: { contains: query.q, mode: 'insensitive' } } } },
+              { profile: { is: { city: { contains: query.q, mode: 'insensitive' } } } },
+              { skills: { some: { name: { contains: query.q, mode: 'insensitive' } } } },
+              { interests: { some: { name: { contains: query.q, mode: 'insensitive' } } } },
+            ],
+          }
+        : {}),
     };
 
     const orderBy: Prisma.UserOrderByWithRelationInput =
