@@ -99,6 +99,16 @@ enum CircleRsvpStatus {
   CANCELLED
 }
 
+enum EngagementEventType {
+  CLICK
+  SHARE
+  SAVE
+  PROFILE_VISIT
+  FOLLOW
+  PROPOSAL_SENT
+  MEETUP_CONFIRMED
+}
+
 enum StoryVisibility {
   DRAFT
   PUBLIC
@@ -245,6 +255,10 @@ model User {
   reputationGiven      ReputationEvent[]     @relation("ReputationActor")
   circlesHosted        ChiyaCircle[]         @relation("CircleHost")
   circleMemberships    ChiyaCircleMember[]
+  profileViewsMade     ProfileView[]         @relation("ProfileViewer")
+  profileViewsReceived ProfileView[]         @relation("ProfileTarget")
+  impressionsViewed    ContentImpression[]   @relation("ImpressionViewer")
+  impressionsReceived  ContentImpression[]   @relation("ImpressionAuthor")
 
   @@index([status, role])
   @@index([emailVerified])
@@ -1242,4 +1256,94 @@ model ChiyaCircleMember {
   @@unique([circleId, userId])
   @@index([circleId, status, joinedAt])
   @@map("chiya_circle_members")
+}
+
+// ==========================================
+// PROFILE VIEWS & CONTENT IMPRESSIONS
+// ==========================================
+
+model ProfileView {
+  id           String   @id @default(uuid())
+  viewerId     String   @map("viewer_id")
+  targetUserId String   @map("target_user_id")
+  source       String   @default("DIRECT")
+  viewedAt     DateTime @default(now()) @map("viewed_at")
+
+  viewer     User @relation("ProfileViewer", fields: [viewerId], references: [id], onDelete: Cascade)
+  targetUser User @relation("ProfileTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+
+  @@index([targetUserId, viewedAt])
+  @@index([viewerId, targetUserId, viewedAt])
+  @@map("profile_views")
+}
+
+model ContentImpression {
+  id          String     @id @default(uuid())
+  viewerId    String     @map("viewer_id")
+  targetType  TargetType @map("target_type")
+  targetId    String     @map("target_id")
+  authorId    String     @map("author_id")
+  source      String     @default("FEED")
+  dwellMs     Int        @default(1000) @map("dwell_ms")
+  viewportPct Int        @default(50) @map("viewport_pct")
+  eventKey    String?    @unique @map("event_key")
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  viewer User @relation("ImpressionViewer", fields: [viewerId], references: [id], onDelete: Cascade)
+  author User @relation("ImpressionAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([authorId, createdAt])
+  @@index([viewerId, targetType, targetId, createdAt])
+  @@index([targetType, targetId, createdAt])
+  @@map("content_impressions")
+}
+
+model PostUniqueReach {
+  id         String     @id @default(uuid())
+  targetType TargetType @map("target_type")
+  targetId   String     @map("target_id")
+  authorId   String     @map("author_id")
+  viewerId   String     @map("viewer_id")
+  firstSeen  DateTime   @default(now()) @map("first_seen")
+
+  @@unique([targetType, targetId, viewerId])
+  @@index([authorId, firstSeen])
+  @@index([targetType, targetId])
+  @@map("post_unique_reach")
+}
+
+model ContentEngagementEvent {
+  id         String              @id @default(uuid())
+  actorId    String              @map("actor_id")
+  authorId   String              @map("author_id")
+  targetType TargetType          @map("target_type")
+  targetId   String              @map("target_id")
+  eventType  EngagementEventType @map("event_type")
+  dedupeKey  String?             @unique @map("dedupe_key")
+  createdAt  DateTime            @default(now()) @map("created_at")
+
+  @@index([targetType, targetId, createdAt])
+  @@index([authorId, eventType, createdAt])
+  @@map("content_engagement_events")
+}
+
+model PostDailyAnalytics {
+  id            String     @id @default(uuid())
+  targetType    TargetType @map("target_type")
+  targetId      String     @map("target_id")
+  authorId      String     @map("author_id")
+  day           DateTime   @db.Date
+  impressions   Int        @default(0)
+  uniqueReach   Int        @default(0) @map("unique_reach")
+  clicks        Int        @default(0)
+  shares        Int        @default(0)
+  saves         Int        @default(0)
+  profileVisits Int        @default(0) @map("profile_visits")
+  follows       Int        @default(0)
+  proposals     Int        @default(0)
+  meetups       Int        @default(0)
+
+  @@unique([targetType, targetId, day])
+  @@index([authorId, day])
+  @@map("post_daily_analytics")
 }

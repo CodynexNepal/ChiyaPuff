@@ -20,6 +20,7 @@ import { Button, EmptyState, Input } from '../components/UI';
 import { CustomModal } from '../components/CustomModal';
 import { FeedCard } from '../components/FeedCard';
 import { FeedCommentsModal } from '../components/FeedCommentsModal';
+import { PostAnalyticsModal } from '../components/PostAnalyticsModal';
 import { PaginationBar } from '../components/PaginationBar';
 import { CardListSkeleton } from '../components/Skeleton';
 import { api } from '../services/api';
@@ -71,6 +72,7 @@ export function FeedScreen({
 
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [menuTarget, setMenuTarget] = useState<FeedItem | null>(null);
+  const [analyticsTarget, setAnalyticsTarget] = useState<FeedItem | null>(null);
   const [commentsTarget, setCommentsTarget] = useState<FeedItem | null>(null);
   const [reportTarget, setReportTarget] = useState<FeedItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FeedItem | null>(null);
@@ -87,6 +89,14 @@ export function FeedScreen({
   } | null>(null);
 
   const listRef = useRef<FlatList<FeedItem>>(null);
+  const seenImpressionsRef = useRef<Set<string>>(new Set());
+  const pendingQueueRef = useRef<
+    Array<{ targetType: 'STORY' | 'PROBLEM'; targetId: string; dwellMs: number; viewportPct: number; eventKey: string }>
+  >([]);
+  const viewabilityConfigRef = useRef({
+    itemVisiblePercentThreshold: 50,
+    minimumViewTime: 1000,
+  });
   const feedVersion = useRealtimeStore((s) => s.versions.feed);
 
   useEffect(() => {
@@ -220,18 +230,45 @@ export function FeedScreen({
     return list;
   }, [items, typeFilter, bookmarks, searchQuery, tab]);
 
-  const toggleBookmark = useCallback((id: string) => {
-    setBookmarks((curr) => {
-      const next = { ...curr, [id]: !curr[id] };
-      if (!next[id]) delete next[id];
-      void SecureStore.setItemAsync(BOOKMARKS_KEY, JSON.stringify(next)).catch(() => {});
-      return next;
-    });
-  }, []);
+  const trackEngagement = useCallback(
+    (
+      targetType: 'STORY' | 'PROBLEM',
+      targetId: string,
+      eventType: 'CLICK' | 'SHARE' | 'SAVE' | 'PROFILE_VISIT',
+    ) => {
+      void api.post('/analytics/events', { targetType, targetId, eventType }).catch(() => {
+        // non-blocking telemetry
+      });
+    },
+    [],
+  );
 
-  const toggleExpand = useCallback((id: string) => {
-    setExpandedIds((curr) => ({ ...curr, [id]: !curr[id] }));
-  }, []);
+  const toggleBookmark = useCallback(
+    (id: string) => {
+      const target = items.find((i) => i.id === id);
+      if (target && !bookmarks[id]) {
+        trackEngagement(target.itemType, target.id, 'SAVE');
+      }
+      setBookmarks((curr) => {
+        const next = { ...curr, [id]: !curr[id] };
+        if (!next[id]) delete next[id];
+        void SecureStore.setItemAsync(BOOKMARKS_KEY, JSON.stringify(next)).catch(() => {});
+        return next;
+      });
+    },
+    [items, bookmarks, trackEngagement],
+  );
+
+  const toggleExpand = useCallback(
+    (id: string) => {
+      const target = items.find((i) => i.id === id);
+      if (target && !expandedIds[id]) {
+        trackEngagement(target.itemType, target.id, 'CLICK');
+      }
+      setExpandedIds((curr) => ({ ...curr, [id]: !curr[id] }));
+    },
+    [items, expandedIds, trackEngagement],
+  );
 
   const toggleFollow = useCallback(async (authorId: string, currentlyFollowing: boolean) => {
     setFollowBusyMap((prev) => ({ ...prev, [authorId]: true }));
@@ -414,6 +451,41 @@ export function FeedScreen({
     void Share.share({ message: `Check out "${title}" on Cup of Tea` });
   }, []);
 
+  const flushImpressions = useCallback(() => {
+    const batch = pendingQueueRef.current.splice(0, 30);
+    if (batch.length === 0) return;
+    void api.post('/analytics/impressions/batch', { items: batch }).catch(() => {
+      // non-blocking telemetry
+    });
+  }, []);
+
+  useEffect(() => {
+    const timer = setInterval(flushImpressions, 2000);
+    return () => {
+      clearInterval(timer);
+      flushImpressions();
+    };
+  }, [flushImpressions]);
+
+  const handleViewableItemsChanged = useRef(
+    ({ viewableItems }: { viewableItems: Array<{ item: FeedItem }> }) => {
+      for (const v of viewableItems) {
+        const it = v.item;
+        if (!it) continue;
+        const key = `${it.itemType}:${it.id}`;
+        if (seenImpressionsRef.current.has(key)) continue;
+        seenImpressionsRef.current.add(key);
+        pendingQueueRef.current.push({
+          targetType: it.itemType,
+          targetId: it.id,
+          dwellMs: 1000,
+          viewportPct: 50,
+          eventKey: `${key}:${Date.now()}`,
+        });
+      }
+    },
+  ).current;
+
   const menuPayload = menuTarget
     ? (menuTarget.payload as StoryItem & ProblemItem)
     : null;
@@ -523,6 +595,8 @@ export function FeedScreen({
         data={displayedItems}
         keyExtractor={(item) => `${item.itemType}-${item.id}`}
         contentContainerStyle={styles.list}
+        viewabilityConfig={viewabilityConfigRef.current}
+        onViewableItemsChanged={handleViewableItemsChanged}
         ListFooterComponent={
           typeFilter !== 'SAVED' ? (
             <View style={styles.paginationWrap}>
@@ -600,6 +674,7 @@ export function FeedScreen({
               onOpenComments={setCommentsTarget}
               onToggleBookmark={toggleBookmark}
               onShare={handleShare}
+              onViewAnalytics={setAnalyticsTarget}
             />
           );
         }}
@@ -616,6 +691,17 @@ export function FeedScreen({
           <View style={styles.menuSheet}>
             {menuIsMine ? (
               <>
+                <TouchableOpacity
+                  style={styles.menuRow}
+                  onPress={() => {
+                    const target = menuTarget;
+                    setMenuTarget(null);
+                    if (target) setAnalyticsTarget(target);
+                  }}
+                >
+                  <Ionicons name="bar-chart-outline" size={19} color={COLORS.primary} />
+                  <Text style={styles.menuRowText}>View analytics</Text>
+                </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.menuRow}
                   onPress={() => {
@@ -681,6 +767,13 @@ export function FeedScreen({
           </View>
         </Pressable>
       </Modal>
+
+      <PostAnalyticsModal
+        visible={analyticsTarget !== null}
+        targetType={analyticsTarget?.itemType ?? 'STORY'}
+        postId={analyticsTarget?.id ?? null}
+        onClose={() => setAnalyticsTarget(null)}
+      />
 
       {/* Comments Sheet */}
       <FeedCommentsModal

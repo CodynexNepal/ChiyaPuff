@@ -1,11 +1,15 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { AccountStatus, ProfileVisibility, SkillType } from '@prisma/client';
+import { ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { AccountStatus, NotificationType, ProfileVisibility, SkillType, TargetType } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { UpsertProfileDto } from './dto/profiles.dto';
 
 @Injectable()
 export class ProfilesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly notifications?: NotificationsService,
+  ) {}
 
   async getProfile(viewerId: string, targetUserId: string) {
     const blocked = await this.prisma.block.findFirst({
@@ -91,6 +95,12 @@ export class ProfilesService {
     const verificationChecks: string[] = [];
     if (user.emailVerified) verificationChecks.push('Email verified');
     if (user.isVerifiedProfile) verificationChecks.push('Profile reviewed by admin');
+
+    if (viewerId !== targetUserId) {
+      void this.recordProfileView(viewerId, targetUserId).catch(() => {
+        // non-blocking telemetry & notification
+      });
+    }
 
     return {
       id: user.id,
@@ -216,5 +226,170 @@ export class ProfilesService {
     );
 
     return this.getProfile(userId, userId);
+  }
+
+  /**
+   * Records a deduplicated profile view (24h window per viewer->target pair)
+   * and notifies the target user once per 24h window.
+   */
+  private async recordProfileView(viewerId: string, targetUserId: string): Promise<void> {
+    const windowStart = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const existing = await this.prisma.profileView.findFirst({
+      where: {
+        viewerId,
+        targetUserId,
+        viewedAt: { gte: windowStart },
+      },
+      select: { id: true },
+    });
+    if (existing) return;
+
+    await this.prisma.profileView.create({
+      data: { viewerId, targetUserId, source: 'PROFILE' },
+    });
+
+    if (this.notifications) {
+      const viewer = await this.prisma.userProfile.findUnique({
+        where: { userId: viewerId },
+        select: { fullName: true },
+      });
+      const viewerName = viewer?.fullName || 'Someone';
+      await this.notifications.createNotification({
+        userId: targetUserId,
+        type: NotificationType.NEW_FOLLOWER,
+        title: 'Profile Viewed',
+        body: `${viewerName} viewed your profile.`,
+        data: { viewerId, kind: 'PROFILE_VIEW' },
+      });
+    }
+  }
+
+  async getMyAnalytics(userId: string) {
+    const now = Date.now();
+    const since7d = new Date(now - 7 * 24 * 60 * 60 * 1000);
+    const since30d = new Date(now - 30 * 24 * 60 * 60 * 1000);
+
+    const [
+      views7d,
+      views30d,
+      uniqueViewersRows,
+      recentViews,
+      impressions7d,
+      impressions30d,
+      myStories,
+      myProblems,
+    ] = await Promise.all([
+      this.prisma.profileView.count({
+        where: { targetUserId: userId, viewedAt: { gte: since7d } },
+      }),
+      this.prisma.profileView.count({
+        where: { targetUserId: userId, viewedAt: { gte: since30d } },
+      }),
+      this.prisma.profileView.findMany({
+        where: { targetUserId: userId, viewedAt: { gte: since7d } },
+        distinct: ['viewerId'],
+        select: { viewerId: true },
+      }),
+      this.prisma.profileView.findMany({
+        where: { targetUserId: userId },
+        orderBy: { viewedAt: 'desc' },
+        take: 25,
+        include: {
+          viewer: {
+            select: {
+              id: true,
+              profile: { select: { fullName: true, avatarUrl: true, profession: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.contentImpression.count({
+        where: { authorId: userId, createdAt: { gte: since7d } },
+      }),
+      this.prisma.contentImpression.count({
+        where: { authorId: userId, createdAt: { gte: since30d } },
+      }),
+      this.prisma.guffStory.findMany({
+        where: { authorId: userId },
+        select: { id: true },
+      }),
+      this.prisma.problem.findMany({
+        where: { authorId: userId },
+        select: { id: true },
+      }),
+    ]);
+
+    const storyIds = myStories.map((s) => s.id);
+    const problemIds = myProblems.map((p) => p.id);
+
+    const [likes7d, comments7d] =
+      storyIds.length > 0 || problemIds.length > 0
+        ? await Promise.all([
+            this.prisma.reaction.count({
+              where: {
+                createdAt: { gte: since7d },
+                type: 'LIKE',
+                OR: [
+                  ...(storyIds.length > 0
+                    ? [{ targetType: TargetType.STORY, targetId: { in: storyIds } }]
+                    : []),
+                  ...(problemIds.length > 0
+                    ? [{ targetType: TargetType.PROBLEM, targetId: { in: problemIds } }]
+                    : []),
+                ],
+              },
+            }),
+            this.prisma.comment.count({
+              where: {
+                createdAt: { gte: since7d },
+                OR: [
+                  ...(storyIds.length > 0
+                    ? [{ targetType: TargetType.STORY, targetId: { in: storyIds } }]
+                    : []),
+                  ...(problemIds.length > 0
+                    ? [{ targetType: TargetType.PROBLEM, targetId: { in: problemIds } }]
+                    : []),
+                ],
+              },
+            }),
+          ])
+        : [0, 0];
+
+    const engagementRatePct =
+      impressions7d > 0
+        ? Number((((likes7d + comments7d) / impressions7d) * 100).toFixed(1))
+        : 0;
+
+    // Deduplicate recent viewers preserving most recent view timestamp
+    const seenViewer = new Set<string>();
+    const recentViewers: Array<{
+      id: string;
+      fullName: string;
+      avatarUrl: string | null;
+      profession: string | null;
+      viewedAt: string;
+    }> = [];
+    for (const row of recentViews) {
+      if (seenViewer.has(row.viewerId)) continue;
+      seenViewer.add(row.viewerId);
+      recentViewers.push({
+        id: row.viewer.id,
+        fullName: row.viewer.profile?.fullName ?? 'Member',
+        avatarUrl: row.viewer.profile?.avatarUrl ?? null,
+        profession: row.viewer.profile?.profession ?? null,
+        viewedAt: row.viewedAt.toISOString(),
+      });
+      if (recentViewers.length >= 15) break;
+    }
+
+    return {
+      profileViews7d: views7d,
+      profileViews30d: views30d,
+      uniqueViewers7d: uniqueViewersRows.length,
+      contentImpressions7d: impressions7d,
+      contentImpressions30d: impressions30d,
+      engagementRatePct,
+      recentViewers,
+    };
   }
 }

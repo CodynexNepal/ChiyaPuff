@@ -33,6 +33,7 @@ import { MeetupsScreen } from '../screens/MeetupsScreen';
 import { CreateProblemScreen, ProblemsScreen } from '../screens/ProblemsScreen';
 import { RoomsScreen } from '../screens/RoomsScreen';
 import { CirclesScreen } from '../screens/CirclesScreen';
+import { AnalyticsScreen } from '../screens/AnalyticsScreen';
 import { FeedScreen } from '../screens/FeedScreen';
 import { CreateStoryScreen } from '../screens/StoriesScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
@@ -374,6 +375,7 @@ export function RootNavigator() {
               <Stack.Screen name="Problems" component={ProblemsScreen} options={{ title: 'Problem of the Day' }} />
               <Stack.Screen name="Rooms" component={RoomsScreen} options={{ title: 'Build Together Rooms' }} />
               <Stack.Screen name="Circles" component={CirclesScreen} options={{ title: 'Tea Circles' }} />
+              <Stack.Screen name="Analytics" component={AnalyticsScreen} options={{ title: 'Creator & Impact Analytics' }} />
               <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: 'Notifications' }} />
               <Stack.Screen name="Chats" component={ChatsListScreen} options={{ headerShown: false }} />
               <Stack.Screen name="ChatThread" component={ChatThreadScreen} options={{ title: 'Chat' }} />

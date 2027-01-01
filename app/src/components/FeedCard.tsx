@@ -39,6 +39,7 @@ interface FeedCardProps {
   onOpenComments: (item: FeedItem) => void;
   onToggleBookmark: (id: string) => void;
   onShare: (title: string) => void;
+  onViewAnalytics?: (item: FeedItem) => void;
 }
 
 export const FeedCard = React.memo(function FeedCard({
@@ -57,6 +58,7 @@ export const FeedCard = React.memo(function FeedCard({
   onOpenComments,
   onToggleBookmark,
   onShare,
+  onViewAnalytics,
 }: FeedCardProps) {
   const { width } = useWindowDimensions();
   const cardWidth = Math.min(width - 32, 600);
@@ -348,6 +350,17 @@ export const FeedCard = React.memo(function FeedCard({
         </View>
 
         <View style={styles.footerRight}>
+          {isMine && onViewAnalytics ? (
+            <TouchableOpacity
+              onPress={() => onViewAnalytics(item)}
+              hitSlop={8}
+              style={styles.iconActionBtn}
+              accessibilityLabel="View post analytics"
+            >
+              <Ionicons name="bar-chart-outline" size={18} color={COLORS.primary} />
+            </TouchableOpacity>
+          ) : null}
+
           <TouchableOpacity
             onPress={() => onToggleBookmark(item.id)}
             hitSlop={8}

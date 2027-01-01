@@ -1,7 +1,8 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ProblemStatus, ReactionType, StoryVisibility, TargetType } from '@prisma/client';
-import { IsIn, IsOptional, IsString } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsEnum, IsIn, IsOptional, IsString, IsUUID, ValidateNested } from 'class-validator';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { buildPaginationMeta, PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -19,6 +20,25 @@ export class FeedQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsString()
   q?: string;
+}
+
+export class ImpressionItemDto {
+  @IsEnum(TargetType)
+  targetType!: TargetType;
+
+  @IsUUID()
+  targetId!: string;
+
+  @IsUUID()
+  authorId!: string;
+}
+
+export class RecordImpressionsDto {
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => ImpressionItemDto)
+  items!: ImpressionItemDto[];
 }
 
 @ApiTags('Feed')
@@ -256,5 +276,42 @@ export class FeedController {
         ...(followingIds !== undefined ? { followingCount: followingIds.length } : {}),
       },
     };
+  }
+
+  @Post('impressions')
+  async recordImpressions(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: RecordImpressionsDto,
+  ) {
+    const candidates = (dto.items || []).filter((it) => it.authorId !== user.id);
+    if (candidates.length === 0) return { recorded: 0 };
+
+    const windowStart = new Date(Date.now() - 6 * 60 * 60 * 1000);
+    const existing = await this.prisma.contentImpression.findMany({
+      where: {
+        viewerId: user.id,
+        createdAt: { gte: windowStart },
+        targetId: { in: candidates.map((c) => c.targetId) },
+      },
+      select: { targetType: true, targetId: true },
+    });
+    const existingSet = new Set(existing.map((e) => `${e.targetType}:${e.targetId}`));
+
+    const fresh = candidates.filter(
+      (c) => !existingSet.has(`${c.targetType}:${c.targetId}`),
+    );
+    if (fresh.length === 0) return { recorded: 0 };
+
+    await this.prisma.contentImpression.createMany({
+      data: fresh.map((c) => ({
+        viewerId: user.id,
+        targetType: c.targetType,
+        targetId: c.targetId,
+        authorId: c.authorId,
+        source: 'FEED',
+      })),
+    });
+
+    return { recorded: fresh.length };
   }
 }

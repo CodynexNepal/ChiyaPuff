@@ -17,6 +17,11 @@ export class ProfilesController {
     return this.profilesService.getProfile(user.id, user.id);
   }
 
+  @Get('me/analytics')
+  getMyAnalytics(@CurrentUser() user: AuthUser) {
+    return this.profilesService.getMyAnalytics(user.id);
+  }
+
   @Get(':userId')
   getProfile(@CurrentUser() user: AuthUser, @Param('userId') targetUserId: string) {
     return this.profilesService.getProfile(user.id, targetUserId);

@@ -79,6 +79,22 @@ export function ProfileScreen({
     summary: { meetupsKept: number; helpConfirmed: number; projectsShipped: number };
     evidence: Array<{ id: string; type: string; evidence: string }>;
   } | null>(null);
+  const [analytics, setAnalytics] = useState<{
+    profileViews7d: number;
+    profileViews30d: number;
+    uniqueViewers7d: number;
+    contentImpressions7d: number;
+    contentImpressions30d: number;
+    engagementRatePct: number;
+    recentViewers: Array<{
+      id: string;
+      fullName: string;
+      avatarUrl: string | null;
+      profession: string | null;
+      viewedAt: string;
+    }>;
+  } | null>(null);
+  const [viewersModalOpen, setViewersModalOpen] = useState(false);
 
   const loadProfile = useCallback(async () => {
     if (!targetUserId) return;
@@ -92,6 +108,12 @@ export function ProfileScreen({
       const repRes = await api.get(`/reputation/${res.data.data.id}`).catch(() => null);
       if (repRes?.data?.data) {
         setReputation(repRes.data.data);
+      }
+      if (isOwn) {
+        const analyticsRes = await api.get('/profiles/me/analytics').catch(() => null);
+        if (analyticsRes?.data?.data) {
+          setAnalytics(analyticsRes.data.data);
+        }
       }
     } catch {
       if (isOwn && me?.profile) setProfile(me.profile);
@@ -265,6 +287,41 @@ export function ProfileScreen({
               • {ev.evidence}
             </Text>
           ))}
+        </Card>
+      ) : null}
+
+      {isOwn && analytics ? (
+        <Card style={styles.sectionCard}>
+          <View style={styles.analyticsHeaderRow}>
+            <Text style={styles.sectionTitle}>Reach &amp; Profile Views (7d)</Text>
+            {analytics.recentViewers.length > 0 ? (
+              <TouchableOpacity onPress={() => setViewersModalOpen(true)} hitSlop={8}>
+                <Text style={styles.analyticsLink}>See viewers</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <View style={styles.analyticsGrid}>
+            <TouchableOpacity
+              style={styles.analyticsCell}
+              activeOpacity={analytics.recentViewers.length > 0 ? 0.75 : 1}
+              onPress={() => {
+                if (analytics.recentViewers.length > 0) setViewersModalOpen(true);
+              }}
+            >
+              <Text style={styles.statNum}>{analytics.profileViews7d}</Text>
+              <Text style={styles.statLabel}>Profile views</Text>
+            </TouchableOpacity>
+            <View style={styles.statDivider} />
+            <View style={styles.analyticsCell}>
+              <Text style={styles.statNum}>{analytics.contentImpressions7d}</Text>
+              <Text style={styles.statLabel}>Impressions</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.analyticsCell}>
+              <Text style={styles.statNum}>{analytics.engagementRatePct}%</Text>
+              <Text style={styles.statLabel}>Engagement</Text>
+            </View>
+          </View>
         </Card>
       ) : null}
 
@@ -507,6 +564,41 @@ export function ProfileScreen({
         </Card>
       ) : null}
 
+      {isOwn && analytics ? (
+        <Card style={styles.sectionCard}>
+          <View style={styles.analyticsHeaderRow}>
+            <Text style={styles.sectionTitle}>Reach &amp; Profile Views (7d)</Text>
+            {analytics.recentViewers.length > 0 ? (
+              <TouchableOpacity onPress={() => setViewersModalOpen(true)} hitSlop={8}>
+                <Text style={styles.analyticsLink}>See viewers</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <View style={styles.analyticsGrid}>
+            <TouchableOpacity
+              style={styles.analyticsCell}
+              activeOpacity={analytics.recentViewers.length > 0 ? 0.75 : 1}
+              onPress={() => {
+                if (analytics.recentViewers.length > 0) setViewersModalOpen(true);
+              }}
+            >
+              <Text style={styles.statNum}>{analytics.profileViews7d}</Text>
+              <Text style={styles.statLabel}>Profile views</Text>
+            </TouchableOpacity>
+            <View style={styles.statDivider} />
+            <View style={styles.analyticsCell}>
+              <Text style={styles.statNum}>{analytics.contentImpressions7d}</Text>
+              <Text style={styles.statLabel}>Impressions</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.analyticsCell}>
+              <Text style={styles.statNum}>{analytics.engagementRatePct}%</Text>
+              <Text style={styles.statLabel}>Engagement</Text>
+            </View>
+          </View>
+        </Card>
+      ) : null}
+
       {isOwn ? (
         <>
           <Card style={styles.menuCard}>
@@ -581,6 +673,17 @@ export function ProfileScreen({
             <View style={styles.menuDivider} />
             <TouchableOpacity
               style={styles.menuRow}
+              onPress={() => navigation.navigate('Analytics')}
+            >
+              <View style={styles.menuIcon}>
+                <Ionicons name="bar-chart-outline" size={18} color={COLORS.primary} />
+              </View>
+              <Text style={styles.menuLabel}>Creator &amp; Impact Analytics</Text>
+              <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
+            </TouchableOpacity>
+            <View style={styles.menuDivider} />
+            <TouchableOpacity
+              style={styles.menuRow}
               onPress={() => navigation.navigate('Notifications')}
             >
               <View style={styles.menuIcon}>
@@ -650,6 +753,56 @@ export function ProfileScreen({
         visible={prefsVisible}
         onClose={() => setPrefsVisible(false)}
       />
+
+      <Modal
+        visible={viewersModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setViewersModalOpen(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setViewersModalOpen(false)}>
+          <Pressable style={styles.followModalCard} onPress={() => undefined}>
+            <View style={styles.followModalHeader}>
+              <Text style={styles.followModalTitle}>Recent Profile Viewers</Text>
+              <TouchableOpacity onPress={() => setViewersModalOpen(false)}>
+                <Ionicons name="close" size={22} color={COLORS.dark} />
+              </TouchableOpacity>
+            </View>
+            <FlatList
+              data={analytics?.recentViewers ?? []}
+              keyExtractor={(item) => item.id}
+              style={{ maxHeight: 340 }}
+              ListEmptyComponent={
+                <View style={styles.followModalEmpty}>
+                  <Text style={styles.followEmptyText}>No recent profile views yet.</Text>
+                </View>
+              }
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={styles.followRow}
+                  onPress={() => {
+                    setViewersModalOpen(false);
+                    navigation.navigate('UserProfile', { userId: item.id });
+                  }}
+                >
+                  <Avatar name={item.fullName} uri={item.avatarUrl} size={38} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.followRowName}>{item.fullName}</Text>
+                    <Text style={styles.followRowMeta}>
+                      {item.profession || 'Builder'} ·{' '}
+                      {new Date(item.viewedAt).toLocaleDateString([], {
+                        month: 'short',
+                        day: 'numeric',
+                      })}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={COLORS.textSecondary} />
+                </TouchableOpacity>
+              )}
+            />
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       <Modal
         visible={editModalOpen}
@@ -877,6 +1030,26 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.sansSemiBold,
     fontSize: 13,
     color: COLORS.accent,
+  },
+  analyticsHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  analyticsLink: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 12.5,
+    color: COLORS.primary,
+  },
+  analyticsGrid: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingTop: 6,
+  },
+  analyticsCell: {
+    flex: 1,
+    alignItems: 'center',
   },
   presenceChip: {
     flexDirection: 'row',

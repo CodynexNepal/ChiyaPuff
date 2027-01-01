@@ -10,6 +10,7 @@ import { EventsModule } from './events/events.module';
 import { JobsModule } from './jobs/jobs.module';
 import { MeetupReminderJob } from './jobs/meetup-reminder.job';
 import { AdminModule } from './modules/admin/admin.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CommentsModule } from './modules/comments/comments.module';
 import { DiscoverModule } from './modules/discover/discover.module';
@@ -68,6 +69,7 @@ import { UsersModule } from './modules/users/users.module';
     CirclesModule,
     UploadsModule,
     AdminModule,
+    AnalyticsModule,
   ],
   providers: [
     MeetupReminderJob,
