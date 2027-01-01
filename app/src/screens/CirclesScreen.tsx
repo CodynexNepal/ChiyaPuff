@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { CustomModal } from '../components/CustomModal';
 import { Button, EmptyState, Input } from '../components/UI';
 import { CardListSkeleton } from '../components/Skeleton';
 import { api } from '../services/api';
@@ -38,6 +39,7 @@ export function CirclesScreen() {
   const [topic, setTopic] = useState('');
   const [area, setArea] = useState('');
   const [saving, setSaving] = useState(false);
+  const [errorModal, setErrorModal] = useState<string | null>(null);
 
   const loadCircles = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -58,16 +60,29 @@ export function CirclesScreen() {
   }, [loadCircles]);
 
   const toggleRsvp = async (circle: CircleItem) => {
-    if (circle.myRsvp === 'CONFIRMED' || circle.myRsvp === 'WAITLIST') {
-      await api.delete(`/circles/${circle.id}/rsvp`);
-    } else {
-      await api.post(`/circles/${circle.id}/rsvp`);
+    try {
+      if (circle.myRsvp === 'CONFIRMED' || circle.myRsvp === 'WAITLIST') {
+        await api.delete(`/circles/${circle.id}/rsvp`);
+      } else {
+        await api.post(`/circles/${circle.id}/rsvp`);
+      }
+      await loadCircles(true);
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      setErrorModal(
+        status === 404
+          ? 'Tea Circles service is being updated on the server. Please deploy the latest backend update.'
+          : 'Could not update RSVP right now. Please try again.',
+      );
     }
-    await loadCircles(true);
   };
 
   const handleCreate = async () => {
-    if (!title.trim() || !topic.trim() || !area.trim() || saving) return;
+    if (!title.trim() || !topic.trim() || !area.trim()) {
+      setErrorModal('Please enter title, topic, and area.');
+      return;
+    }
+    if (saving) return;
     setSaving(true);
     try {
       const nextWeek = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
@@ -83,6 +98,16 @@ export function CirclesScreen() {
       setArea('');
       setCreateOpen(false);
       await loadCircles(true);
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      const apiMsg = (err as { response?: { data?: { error?: { message?: string } } } })
+        ?.response?.data?.error?.message;
+      setCreateOpen(false);
+      setErrorModal(
+        status === 404
+          ? 'Tea Circles is not live on the server yet. Deploy the updated backend and run database migrations to enable creating circles.'
+          : apiMsg || 'Could not create circle right now. Please try again.',
+      );
     } finally {
       setSaving(false);
     }
@@ -95,7 +120,18 @@ export function CirclesScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.kicker}>SMALL GROUPS (4–8)</Text>
             <Text style={styles.pageTitle}>Tea Circles</Text>
-          </View>
+            <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
           <TouchableOpacity
             onPress={() => setCreateOpen(true)}
             style={styles.newBtn}
@@ -104,8 +140,30 @@ export function CirclesScreen() {
             <Ionicons name="add" size={16} color={COLORS.surface} />
             <Text style={styles.newBtnText}>Host Circle</Text>
           </TouchableOpacity>
-        </View>
-      </View>
+          <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
+        <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
 
       <FlatList
         data={circles}
@@ -116,7 +174,18 @@ export function CirclesScreen() {
           loading ? (
             <View style={styles.centered}>
               <CardListSkeleton count={2} />
-            </View>
+              <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
           ) : (
             <View style={styles.centered}>
               <EmptyState
@@ -124,7 +193,18 @@ export function CirclesScreen() {
                 title="No upcoming Tea Circles"
                 subtitle="Host a 4–8 person circle around a topic or neighborhood."
               />
-            </View>
+              <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
           )
         }
         renderItem={({ item }) => {
@@ -138,7 +218,18 @@ export function CirclesScreen() {
                   {item.confirmedCount}/{item.maxMembers} seats
                   {item.waitlistCount > 0 ? ` · ${item.waitlistCount} waitlisted` : ''}
                 </Text>
-              </View>
+                <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
               <Text style={styles.title}>{item.title}</Text>
               <Text style={styles.meta}>
                 Hosted by {item.host?.profile?.fullName || 'Member'} · {item.area} ·{' '}
@@ -163,7 +254,18 @@ export function CirclesScreen() {
                 onPress={() => void toggleRsvp(item)}
                 style={{ marginTop: 14 }}
               />
-            </View>
+              <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
           );
         }}
       />
@@ -208,10 +310,32 @@ export function CirclesScreen() {
                 onPress={handleCreate}
                 style={{ flex: 1 }}
               />
-            </View>
+              <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
           </Pressable>
         </Pressable>
       </Modal>
+      <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
     </View>
   );
 }

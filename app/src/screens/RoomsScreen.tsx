@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { CustomModal } from '../components/CustomModal';
 import { Button, EmptyState, Input } from '../components/UI';
 import { CardListSkeleton } from '../components/Skeleton';
 import { api } from '../services/api';
@@ -48,6 +49,7 @@ export function RoomsScreen() {
   const [saving, setSaving] = useState(false);
   const [taskDrafts, setTaskDrafts] = useState<Record<string, string>>({});
   const [updateDrafts, setUpdateDrafts] = useState<Record<string, string>>({});
+  const [errorModal, setErrorModal] = useState<string | null>(null);
 
   const loadRooms = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -68,7 +70,11 @@ export function RoomsScreen() {
   }, [loadRooms]);
 
   const handleCreate = async () => {
-    if (!title.trim() || !goal.trim() || saving) return;
+    if (!title.trim() || !goal.trim()) {
+      setErrorModal('Please enter a room title and shared goal.');
+      return;
+    }
+    if (saving) return;
     setSaving(true);
     try {
       await api.post('/rooms', { title: title.trim(), goal: goal.trim() });
@@ -76,6 +82,14 @@ export function RoomsScreen() {
       setGoal('');
       setCreateOpen(false);
       await loadRooms(true);
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      setCreateOpen(false);
+      setErrorModal(
+        status === 404
+          ? 'Build Together Rooms are not live on the server yet. Deploy the updated backend and run migrations first.'
+          : 'Could not create room right now. Please try again.',
+      );
     } finally {
       setSaving(false);
     }
@@ -99,22 +113,34 @@ export function RoomsScreen() {
   const addTask = async (roomId: string) => {
     const text = (taskDrafts[roomId] || '').trim();
     if (!text) return;
-    setTaskDrafts((p) => ({ ...p, [roomId]: '' }));
-    await api.post(`/rooms/${roomId}/tasks`, { title: text });
-    await loadRooms(true);
+    try {
+      await api.post(`/rooms/${roomId}/tasks`, { title: text });
+      setTaskDrafts((p) => ({ ...p, [roomId]: '' }));
+      await loadRooms(true);
+    } catch {
+      setErrorModal('Could not add task right now.');
+    }
   };
 
   const addUpdate = async (roomId: string) => {
     const text = (updateDrafts[roomId] || '').trim();
     if (!text) return;
-    setUpdateDrafts((p) => ({ ...p, [roomId]: '' }));
-    await api.post(`/rooms/${roomId}/updates`, { content: text });
-    await loadRooms(true);
+    try {
+      await api.post(`/rooms/${roomId}/updates`, { content: text });
+      setUpdateDrafts((p) => ({ ...p, [roomId]: '' }));
+      await loadRooms(true);
+    } catch {
+      setErrorModal('Could not post update right now.');
+    }
   };
 
   const markShipped = async (roomId: string) => {
-    await api.post(`/rooms/${roomId}/ship`);
-    await loadRooms(true);
+    try {
+      await api.post(`/rooms/${roomId}/ship`);
+      await loadRooms(true);
+    } catch {
+      setErrorModal('Could not mark project shipped right now.');
+    }
   };
 
   return (
@@ -124,7 +150,18 @@ export function RoomsScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.kicker}>EXECUTION</Text>
             <Text style={styles.pageTitle}>Build Together Rooms</Text>
-          </View>
+            <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
           <TouchableOpacity
             onPress={() => setCreateOpen(true)}
             style={styles.newBtn}
@@ -133,8 +170,30 @@ export function RoomsScreen() {
             <Ionicons name="add" size={16} color={COLORS.surface} />
             <Text style={styles.newBtnText}>New Room</Text>
           </TouchableOpacity>
-        </View>
-      </View>
+          <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
+        <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
 
       <FlatList
         data={rooms}
@@ -145,7 +204,18 @@ export function RoomsScreen() {
           loading ? (
             <View style={styles.centered}>
               <CardListSkeleton count={2} />
-            </View>
+              <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
           ) : (
             <View style={styles.centered}>
               <EmptyState
@@ -153,7 +223,18 @@ export function RoomsScreen() {
                 title="No Build Together rooms yet"
                 subtitle="Start a room after a Tea meetup to track goals, tasks, and shipped updates."
               />
-            </View>
+              <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
           )
         }
         renderItem={({ item }) => {
@@ -181,8 +262,30 @@ export function RoomsScreen() {
                   >
                     {item.status}
                   </Text>
-                </View>
-              </View>
+                  <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
+                <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
 
               <Text style={styles.goalText}>{item.goal}</Text>
 
@@ -217,15 +320,48 @@ export function RoomsScreen() {
                       onChangeText={(t) => setTaskDrafts((p) => ({ ...p, [item.id]: t }))}
                       placeholder="Add a task"
                     />
-                  </View>
+                    <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
                   <Button
                     title="Add"
                     variant="soft"
                     onPress={() => void addTask(item.id)}
                     style={styles.inlineBtn}
                   />
-                </View>
-              </View>
+                  <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
+                <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
 
               <View style={styles.updatesBox}>
                 <Text style={styles.subHeading}>Updates</Text>
@@ -242,15 +378,48 @@ export function RoomsScreen() {
                       onChangeText={(t) => setUpdateDrafts((p) => ({ ...p, [item.id]: t }))}
                       placeholder="Share a progress update"
                     />
-                  </View>
+                    <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
                   <Button
                     title="Post"
                     variant="outline"
                     onPress={() => void addUpdate(item.id)}
                     style={styles.inlineBtn}
                   />
-                </View>
-              </View>
+                  <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
+                <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
 
               {isOwner && item.status === 'ACTIVE' ? (
                 <Button
@@ -260,7 +429,18 @@ export function RoomsScreen() {
                   style={{ marginTop: 12 }}
                 />
               ) : null}
-            </View>
+              <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
           );
         }}
       />
@@ -300,10 +480,32 @@ export function RoomsScreen() {
                 onPress={handleCreate}
                 style={{ flex: 1 }}
               />
-            </View>
+              <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
+    </View>
           </Pressable>
         </Pressable>
       </Modal>
+      <CustomModal
+        visible={errorModal !== null}
+        title="Unable to complete action"
+        message={errorModal || ''}
+        icon="alert-circle-outline"
+        destructive
+        confirmText="Okay"
+        cancelText={null}
+        onConfirm={() => setErrorModal(null)}
+        onClose={() => setErrorModal(null)}
+      />
     </View>
   );
 }
